@@ -1,0 +1,335 @@
+diff --git a/Makefile b/Makefile
+index 8cace71..e91c9f7 100644
+--- a/Makefile
++++ b/Makefile
+@@ -250,0 +251,21 @@ endif
++ifeq ($(OMNIVAULT_PREVIEW),1)
++ifneq ($(strip $(USB_TRIAL)$(FILE_STORAGE)$(HOME_STORAGE)$(FIRMWARE_DESKTOP)),)
++$(error OMNIVAULT_PREVIEW is an isolated virtual desktop build)
++endif
++ifneq ($(VM_STORAGE),$(OMNIVAULT_SAVE_PREVIEW))
++$(error OMNIVAULT_PREVIEW requires VM_STORAGE and OMNIVAULT_SAVE_PREVIEW to match)
++endif
++CFLAGS += -DVORAMNIA_OMNIVAULT_PREVIEW
++endif
++ifeq ($(OMNIVAULT_SAVE_PREVIEW),1)
++ifneq ($(OMNIVAULT_PREVIEW):$(VM_STORAGE),1:1)
++$(error OMNIVAULT_SAVE_PREVIEW requires OMNIVAULT_PREVIEW=1 and VM_STORAGE=1)
++endif
++CFLAGS += -DVORAMNIA_OMNIVAULT_SAVE_PREVIEW
++endif
++ifeq ($(OMNIVAULT_POWER_CUT),1)
++ifneq ($(OMNIVAULT_SAVE_PREVIEW),1)
++$(error OMNIVAULT_POWER_CUT requires OMNIVAULT_SAVE_PREVIEW=1)
++endif
++CFLAGS += -DVORAMNIA_OMNIVAULT_POWER_CUT
++endif
+@@ -253 +274 @@ build/.mode: FORCE
+-	@printf "%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s\n" "$(VM_STORAGE)" "$(USB_TRIAL)" "$(RELAY_LAB)" "$(SIGNED_RELAY_LAB)" "$(LAB_CANDIDATE)" "$(LAB_KEY_H)" "$(FIRMWARE_DESKTOP)" "$(NATIVE_8265_LAB)" "$(NATIVE_8265_TRIAL)" "$(DMA_8265_PREFLIGHT)" "$(INIT_8265_TRIAL)" "$(NATIVE_8265_COMMAND_LAB)" "$(NATIVE_8265_CAL_LAB)" "$(NATIVE_8265_RUNTIME_LAB)" "$(NATIVE_8265_SURVEY_LAB)" "$(NATIVE_8265_ROUTE_DETAIL_LAB)" "$(NATIVE_8265_FIXED_SLOT_LAB)" "$(NATIVE_8265_BRIDGE_IRQ_LAB)" "$(NATIVE_8265_ALIVE_REVIEW)" "$(NATIVE_8265_REPORT_BACK)" "$(NATIVE_8265_SHADOW_REVIEW)" "$(NATIVE_8265_BOOT_RINGS)" "$(NATIVE_8265_REPLY_WITNESS)" "$(NATIVE_8265_STARTUP_TRACE)" "$(NATIVE_8265_COLD_RINGS)" "$(NATIVE_8265_REFERENCE_RX)" "$(AETHER_NATIVE)" "$(SETTINGS_NEXT)" "$(UI_POLISH)" "$(UI_REFINED)" "$(UI_FONTS)" "$(HOME_STORAGE)" "$(FILE_STORAGE)" "$(SESSION_CUT_TEST)" "$(MOROS_ART)" "$(AETHER_ART)" "$(NAROTH_ART)" "$(SESSION_LINK)" "$(MOROS_NATIVE)" "$(APP_RUNTIME)" > build/.mode.new
++	@printf "%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s:%s\n" "$(VM_STORAGE)" "$(USB_TRIAL)" "$(RELAY_LAB)" "$(SIGNED_RELAY_LAB)" "$(LAB_CANDIDATE)" "$(LAB_KEY_H)" "$(FIRMWARE_DESKTOP)" "$(NATIVE_8265_LAB)" "$(NATIVE_8265_TRIAL)" "$(DMA_8265_PREFLIGHT)" "$(INIT_8265_TRIAL)" "$(NATIVE_8265_COMMAND_LAB)" "$(NATIVE_8265_CAL_LAB)" "$(NATIVE_8265_RUNTIME_LAB)" "$(NATIVE_8265_SURVEY_LAB)" "$(NATIVE_8265_ROUTE_DETAIL_LAB)" "$(NATIVE_8265_FIXED_SLOT_LAB)" "$(NATIVE_8265_BRIDGE_IRQ_LAB)" "$(NATIVE_8265_ALIVE_REVIEW)" "$(NATIVE_8265_REPORT_BACK)" "$(NATIVE_8265_SHADOW_REVIEW)" "$(NATIVE_8265_BOOT_RINGS)" "$(NATIVE_8265_REPLY_WITNESS)" "$(NATIVE_8265_STARTUP_TRACE)" "$(NATIVE_8265_COLD_RINGS)" "$(NATIVE_8265_REFERENCE_RX)" "$(AETHER_NATIVE)" "$(SETTINGS_NEXT)" "$(UI_POLISH)" "$(UI_REFINED)" "$(UI_FONTS)" "$(HOME_STORAGE)" "$(FILE_STORAGE)" "$(SESSION_CUT_TEST)" "$(MOROS_ART)" "$(AETHER_ART)" "$(NAROTH_ART)" "$(SESSION_LINK)" "$(MOROS_NATIVE)" "$(APP_RUNTIME)" "$(OMNIVAULT_PREVIEW)" "$(OMNIVAULT_SAVE_PREVIEW)" "$(OMNIVAULT_POWER_CUT)" > build/.mode.new
+@@ -256,0 +278,6 @@ SOURCES := boot desktop graphics kernel memory pci input ps2 acpi interrupts vm
++ifeq ($(OMNIVAULT_PREVIEW),1)
++SOURCES += omnivault omnivault_crypto
++endif
++ifeq ($(OMNIVAULT_SAVE_PREVIEW),1)
++SOURCES += omnivault_store
++endif
+diff --git a/src/graphics.c b/src/graphics.c
+index 8f59726..eb1944a 100644
+--- a/src/graphics.c
++++ b/src/graphics.c
+@@ -1328,0 +1329,3 @@ static void scene(const struct desktop*d){int w=d->w,h=d->h;
++#endif
++#ifdef VORAMNIA_OMNIVAULT_PREVIEW
++ text(w-116,h-25,"F10 OMNIVAULT",1,0x89d7e3);
+@@ -1399,0 +1403,82 @@ void draw_firmware_status(const struct boot_info*b,const struct desktop*d,unsign
++#ifdef VORAMNIA_OMNIVAULT_PREVIEW
++void draw_omnivault(const struct boot_info*b,const struct ov_session*s)
++{
++ fb=b;writes=0;cx0=cy0=0;cx1=(int)b->width;cy1=(int)b->height;
++ rect(0,0,cx1,cy1,0x080d1b);
++ for(unsigned i=0;i<168;i++){
++  int sx=(int)((i*991u+13u)%(unsigned)cx1);
++  int sy=(int)((i*557u+39u)%(unsigned)cy1);
++  rect(sx,sy,1+(i%23==0),1,i%7==0?0x657bab:0x283650);
++ }
++ const int w=cx1>=660?620:cx1-24,h=348,x=(cx1-w)/2,y=(cy1-h)/2;
++ rect(x+5,y+6,w,h,0x050913);
++ rect(x,y,w,h,0x2c4162);
++ rect(x+1,y+1,w-2,h-2,0x141d32);
++ rect(x+1,y+1,w-2,54,0x192746);
++ rect(x+18,y+16,22,22,0x65c6d2);
++ rect(x+22,y+20,14,14,0x192746);
++ rect(x+27,y+25,4,4,0x65c6d2);
++ text(x+50,y+15,"OMNIVAULT",2,0xeaf5ff);
++ text(x+51,y+37,"OMNIVARETH / VORAMNIA NATIVE",1,0x93a8c8);
++ rect(x+w-123,y+17,105,21,0x473322);
++ text(x+w-112,y+24,"DEMO DATA ONLY",1,0xffcd8d);
++ if(!s->unlocked){
++  int k=x+(w-360)/2;
++  text(k+12,y+93,"THE VAULT IS LOCKED",2,0xeaf5ff);
++  text(k+12,y+123,"PUBLIC FIXTURE / NO REAL CREDENTIALS",1,0x9fb6d4);
++  text(k+12,y+150,"TYPE DEMO THEN PRESS ENTER",1,0x88dbe5);
++  rect(k+12,y+170,336,34,0x10172a);
++  rect(k+12,y+203,336,1,0x65c6d2);
++  for(unsigned i=0;i<s->used;i++)rect(k+25+(int)i*7,y+185,3,3,0xc9e8fc);
++  if(s->rejected)text(k+12,y+221,"UNLOCK REFUSED. TRY THE PUBLIC DEMO CODE.",1,0xffbb86);
++  text(k+12,y+247,"AUTHENTICATED ENCRYPTED SAMPLE",1,0x939fbd);
++ }else{
++  char status[]="5 ENTRIES / 0 WITH REUSED PASSWORDS";
++  status[0]=(char)('0'+OV_ROWS); status[12]=(char)('0'+ov_reuse_count(s));
++  text(x+18,y+69,status,1,0x9fb6d4);
++  rect(x+17,y+88,222,28,0x10172a);
++  rect(x+17,y+115,222,1,0x65c6d2);
++  text(x+27,y+99,s->used?s->input:"TYPE TO SEARCH",1,s->used?0xeaf5ff:0x8b9bb7);
++  const int pane=x+251;
++  rect(pane,y+88,w-269,204,0x10172a);
++  for(unsigned i=0;i<s->matches;i++){
++   unsigned index=ov_find(s,i);
++   if(index==OV_NO_ROW)break;
++   int yy=y+124+(int)i*29;
++   rect(x+17,yy,222,25,i==s->selected?0x243a57:0x1a2942);
++   if(i==s->selected)rect(x+17,yy,3,25,0x65c6d2);
++   text(x+27,yy+9,s->rows[index].name,1,0xeaf5ff);
++   if(ov_reused(s,index))rect(x+222,yy+9,6,6,0xefaf73);
++  }
++  unsigned idx=ov_find(s,s->selected);
++  if(idx==OV_NO_ROW) {
++   text(pane+16,y+115,"NO MATCHES",2,0xcddef4);
++   text(pane+16,y+148,"BACKSPACE TO BROADEN THE SEARCH",1,0x9fb6d4);
++  } else {
++   const struct ov_entry*e=&s->rows[idx];
++   text(pane+15,y+105,"SELECTED ENTRY",1,0x9fb6d4);
++   text(pane+15,y+124,e->name,2,0xeaf5ff);
++   text(pane+15,y+154,"ACCOUNT",1,0x9fb6d4);
++   text(pane+15,y+170,e->account,1,0xeaf5ff);
++   text(pane+15,y+191,"DEMO PASSWORD",1,0x9fb6d4);
++   if(s->revealed)text(pane+15,y+207,e->password,1,0xffcd8d);
++   else for(int i=0;i<12;i++)rect(pane+15+i*7,y+209,3,3,0xc9e8fc);
++   text(pane+15,y+237,ov_reused(s,idx)?"REUSED IN THIS VAULT":"UNIQUE IN THIS VAULT",1,
++        ov_reused(s,idx)?0xefaf73:0x8adbbb);
++   text(pane+15,y+261,s->revealed?"ENTER TO HIDE":"ENTER TO REVEAL",1,0x9fb6d4);
++  }
++ }
++ rect(x+1,y+h-36,w-2,35,0x18243d);
++ const char *footer=s->unlocked?"UP / DOWN SELECT    F10 LOCK    ESC CLOSE":"ESC CLOSE    DEMO ONLY / NO NETWORK";
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++ if(s->unlocked){
++  if(s->badge==OV_SAVE_RECOVERED)footer="RECOVERED LAST VERIFIED SAVE / READ ONLY / F10 LOCK";
++  else if(s->badge==OV_SAVE_UNAVAILABLE)footer="SAVE UNAVAILABLE / REOPEN TO RETRY / F10 LOCK";
++  else if(s->badge==OV_SAVE_DIRTY)footer="UNSAVED ROTATION / F2 SAVE / F10 LOCK";
++  else if(s->badge==OV_SAVE_OK)footer="SAVED / F6 ROTATE DEMO / F2 SAVE / F10 LOCK";
++  else footer="F6 ROTATE DEMO / F2 SAVE / F10 LOCK / ESC CLOSE";
++ }
++#endif
++ text(x+18,y+h-22,footer,1,0x9fb6d4);
++}
++#endif
+diff --git a/src/graphics.h b/src/graphics.h
+index ff28e80..447ae14 100644
+--- a/src/graphics.h
++++ b/src/graphics.h
+@@ -13,0 +14,4 @@ void draw_firmware_status(const struct boot_info*,const struct desktop*,unsigned
++#ifdef VORAMNIA_OMNIVAULT_PREVIEW
++#include "omnivault.h"
++void draw_omnivault(const struct boot_info*, const struct ov_session*);
++#endif
+diff --git a/src/kernel.c b/src/kernel.c
+index eef879b..fdba2c6 100644
+--- a/src/kernel.c
++++ b/src/kernel.c
+@@ -114,0 +115,119 @@ static void native_report_exit(const struct boot_info*b,const struct native_init
++#ifdef VORAMNIA_OMNIVAULT_PREVIEW
++#include "omnivault_fixture.h"
++#include "omnivault_crypto.h"
++static struct ov_session vault;
++static unsigned vault_open;
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++#include "omnivault_store.h"
++static struct state_io vault_io;
++static struct ov_store vault_store;
++static unsigned vault_io_ready;
++#ifdef VORAMNIA_OMNIVAULT_POWER_CUT
++void vault_cut_test(void){
++ log("OMNIVAULT: CUT AFTER INACTIVE TAIL FLUSH\r\n");
++ halt();
++}
++#endif
++/* Demonstration entropy only. No fallback to time, counters, or predictable input. */
++static int vault_random(uint8_t *out,unsigned n)
++{
++ uint32_t eax,ebx,ecx,edx;
++ __asm__ volatile("cpuid":"=a"(eax),"=b"(ebx),"=c"(ecx),"=d"(edx):"a"(1),"c"(0));
++ if(!(ecx&(1u<<30)))return 0;
++ for(unsigned i=0;i<n;){
++  uint64_t word;unsigned char ok=0;
++  for(unsigned attempt=0;attempt<16&&!ok;attempt++)
++   __asm__ volatile("rdrand %0; setc %1":"=r"(word),"=qm"(ok)::"cc");
++  if(!ok){ov_wipe(out,n);return 0;}
++  for(unsigned j=0;j<8&&i<n;j++,i++)out[i]=(uint8_t)(word>>(8*j));
++  ov_wipe(&word,sizeof(word));
++ }
++ return 1;
++}
++static void vault_load_state(void)
++{
++ enum ov_store_result r=vault_io_ready?ov_store_load(&vault_io,&vault_store,vault.rows):OV_STORE_BLOCKED;
++ vault.badge=r==OV_STORE_LOADED?OV_SAVE_OK:r==OV_STORE_FALLBACK?OV_SAVE_RECOVERED:r==OV_STORE_EMPTY?OV_SAVE_READY:OV_SAVE_UNAVAILABLE;
++ if(r==OV_STORE_LOADED||r==OV_STORE_FALLBACK)
++  value(r==OV_STORE_FALLBACK?"OMNIVAULT: RECOVERY GENERATION ":"OMNIVAULT: RESTORED GENERATION ",vault_store.generation);
++}
++static void vault_rotate_demo(void)
++{
++ unsigned row=ov_find(&vault,vault.selected);
++ uint8_t random[12];
++ if(row==OV_NO_ROW||!vault_io_ready||!vault_store.writable)return;
++ if(!vault_random(random,sizeof(random))){vault.badge=OV_SAVE_UNAVAILABLE;return;}
++ char *pass=vault.rows[row].password;
++ static const char prefix[]="DEMO-";
++ static const char hexchars[]="0123456789ABCDEF";
++ ov_wipe(pass,OV_FIELD);
++ for(unsigned i=0;i<5;i++)pass[i]=prefix[i];
++ for(unsigned i=0;i<sizeof(random);i++){
++  pass[5+2*i]=hexchars[random[i]>>4];pass[6+2*i]=hexchars[random[i]&15];
++ }
++ ov_wipe(random,sizeof(random));
++ vault.revealed=0;vault.badge=OV_SAVE_DIRTY;
++ log("OMNIVAULT: SYNTHETIC CHANGE STAGED\r\n");
++}
++static void vault_save_state(void)
++{
++ uint8_t random[OV_RANDOM_BYTES];
++ if(vault.badge!=OV_SAVE_DIRTY||!vault.unlocked||!vault_store.writable)return;
++ if(vault_random(random,sizeof(random))&&ov_store_save(&vault_io,&vault_store,vault.rows,random)){
++  vault.badge=OV_SAVE_OK;
++  value("OMNIVAULT: SAVED GENERATION ",vault_store.generation);
++ }else{
++  vault.badge=OV_SAVE_UNAVAILABLE;
++  log("OMNIVAULT: SAVE NOT VERIFIED. REOPEN BEFORE RETRY\r\n");
++ }
++ ov_wipe(random,sizeof(random));
++}
++#endif
++static int vault_key(const struct boot_info *b, struct keyboard *keys, unsigned char scan)
++{
++ if(scan==0x44 && !keys->extended && !keys->skip){
++  ov_lock(&vault);
++  vault_open=1;
++  d.drag=-1;
++  draw_omnivault(b,&vault);
++  log("OMNIVAULT: LOCKED DEMO\r\n");
++  return 1;
++ }
++ if(!vault_open)return 0;
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++ if(scan==0x40&&!keys->extended&&!keys->skip){vault_rotate_demo();draw_omnivault(b,&vault);return 1;}
++#endif
++ enum action a=SAVE;
++ unsigned char ch=0;
++ if(!keyboard_editor_byte(keys,scan,&a,&ch))return 1;
++ if(!ch && a==CLOSE_SETTINGS){
++  ov_lock(&vault);
++  vault_open=0;
++  draw_desktop(b,&d);
++  log("OMNIVAULT: CLOSED AND CLEARED\r\n");
++  return 1;
++ }
++ if(ch=='\n') {
++  if(vault.unlocked) {
++   ov_command(&vault,OV_ENTER);
++   log(vault.revealed?"OMNIVAULT: DEMO REVEALED\r\n":"OMNIVAULT: DEMO MASKED\r\n");
++  } else {
++   if(ov_unlock(&vault,ov_demo_blob,sizeof(ov_demo_blob))){
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++    vault_load_state();
++#endif
++    log("OMNIVAULT: AUTHENTICATED PUBLIC FIXTURE\r\n");
++   }else log("OMNIVAULT: DEMO UNLOCK REFUSED\r\n");
++  }
++ } else if(ch==8) ov_command(&vault,OV_BACKSPACE);
++ else if(ch) ov_edit(&vault,ch);
++ else if(a==UP) ov_command(&vault,OV_UP);
++ else if(a==DOWN) ov_command(&vault,OV_DOWN);
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++ else if(a==SAVE) vault_save_state();
++#endif
++ else return 1;
++ draw_omnivault(b,&vault);
++ return 1;
++}
++#endif
+@@ -183 +302,10 @@ void kernel_main(const struct boot_info*b){serial_init();idt_install();log("VORA
+- struct state_io storage;int disk=own_paging&&virtio_state_init(&pci,pci_port,0,&storage);if(disk){struct state_layout layout;int r=state_load(&storage,&layout);if(r>=0)log("VORAMNIA: STATE DISK READY\r\n");if(r==1){state_apply(&d,&layout);value("VORAMNIA: RESTORED GENERATION ",layout.generation);value("VORAMNIA: RESTORED X ",d.preferred[0].x);value("VORAMNIA: RESTORED Y ",d.preferred[0].y);}if(r<0)disk=0;}
++ struct state_io storage;
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++ vault_io_ready=own_paging&&virtio_state_init(&pci,pci_port,0,&vault_io);
++ log(vault_io_ready?"OMNIVAULT: DEDICATED VM DISK READY\r\n":"OMNIVAULT: DEDICATED VM DISK ABSENT\r\n");
++ value("OMNIVAULT: VM TRANSPORT STAGE ",virtio_omnivault_stage());
++ int disk=0;
++#else
++ int disk=own_paging&&virtio_state_init(&pci,pci_port,0,&storage);
++#endif
++if(disk){struct state_layout layout;int r=state_load(&storage,&layout);if(r>=0)log("VORAMNIA: STATE DISK READY\r\n");if(r==1){state_apply(&d,&layout);value("VORAMNIA: RESTORED GENERATION ",layout.generation);value("VORAMNIA: RESTORED X ",d.preferred[0].x);value("VORAMNIA: RESTORED Y ",d.preferred[0].y);}if(r<0)disk=0;}
+@@ -260 +388,8 @@ void kernel_main(const struct boot_info*b){serial_init();idt_install();log("VORA
+- copy_desktop(&old,&d);desktop_mouse(&d,dx,dy,buttons);}else{enum action a=SAVE;unsigned char ch=0;
++ #ifdef VORAMNIA_OMNIVAULT_PREVIEW
++ if(vault_open){d.buttons=buttons;continue;}
++#endif
++ copy_desktop(&old,&d);desktop_mouse(&d,dx,dy,buttons);}else{
++#ifdef VORAMNIA_OMNIVAULT_PREVIEW
++ if(vault_key(b,&kb,(unsigned char)sc))continue;
++#endif
++ enum action a=SAVE;unsigned char ch=0;
+diff --git a/src/virtio_state.c b/src/virtio_state.c
+index 07f5a88..65d5668 100644
+--- a/src/virtio_state.c
++++ b/src/virtio_state.c
+@@ -2,0 +3,8 @@
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++#include "omnivault_store.h"
++static unsigned ov_stage;
++unsigned virtio_omnivault_stage(void){return ov_stage;}
++#define OV_STAGE(n) (ov_stage=(n))
++#else
++#define OV_STAGE(n) ((void)0)
++#endif
+@@ -12,0 +21,7 @@ struct request {uint32_t type,reserved;uint64_t sector;};
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++/* A legacy QEMU device may report 1024 even with a smaller queue hint.
++ * 16 KiB descriptors, 2054 bytes avail, alignment gap, 8198 bytes used. */
++#define OV_QUEUE_MAX 1024
++static _Alignas(4096) unsigned char ring[32768];
++#else
++#define OV_QUEUE_MAX 256
+@@ -13,0 +29 @@ static _Alignas(4096) unsigned char ring[12288];
++#endif
+@@ -24 +40,5 @@ static int read_sector(void*c,uint64_t s,void*p){(void)c;return operation(0,s,p)
+-static int write_sector(void*c,uint64_t s,const void*p){(void)c;/* sector 0 is immutable; only layout and note journal slots writable */return ((s>=1&&s<=4)
++static int write_sector(void*c,uint64_t s,const void*p){(void)c;/* sector 0 is immutable; only layout and note journal slots writable */return (
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++ s>=OV_STORE_FIRST&&s<=OV_STORE_LAST
++#else
++ (s>=1&&s<=4)
+@@ -30,0 +51 @@ static int write_sector(void*c,uint64_t s,const void*p){(void)c;/* sector 0 is i
++#endif
+@@ -34 +55 @@ static int flush(void*c){(void)c;return operation(4,0,0);}
+-int virtio_state_init(const struct pci_inventory*inv,pci_read read,void*ctx,struct state_io*io){const struct pci_device*p=0;for(unsigned i=0;i<inv->count;i++){const struct pci_device*d=&inv->devices[i];if(d->vendor==0x1af4&&d->device==0x1001){if(p)return 0;p=d;}}if(!p||inv->count!=inv->total||read(ctx,p->bus,p->slot,p->func,0x2c)!=0x00021af4u)return 0;uint32_t bar=read(ctx,p->bus,p->slot,p->func,0x10);if(!(bar&1)||(bar&~3u)<0x100||(bar&~3u)>0xffc0)return 0;port=(uint16_t)(bar&~3u);if((uintptr_t)ring>>32)return 0;/* refuse a pre-enabled MSI-X transport; ordinary QEMU fixture disables it */
++int virtio_state_init(const struct pci_inventory*inv,pci_read read,void*ctx,struct state_io*io){OV_STAGE(1);const struct pci_device*p=0;for(unsigned i=0;i<inv->count;i++){const struct pci_device*d=&inv->devices[i];if(d->vendor==0x1af4&&d->device==0x1001){if(p)return 0;p=d;}}if(!p||inv->count!=inv->total||read(ctx,p->bus,p->slot,p->func,0x2c)!=0x00021af4u)return 0;OV_STAGE(2);uint32_t bar=read(ctx,p->bus,p->slot,p->func,0x10);if(!(bar&1)||(bar&~3u)<0x100||(bar&~3u)>0xffc0)return 0;port=(uint16_t)(bar&~3u);if((uintptr_t)ring>>32)return 0;OV_STAGE(3);/* refuse a pre-enabled MSI-X transport; ordinary QEMU fixture disables it */
+@@ -36 +57,8 @@ int virtio_state_init(const struct pci_inventory*inv,pci_read read,void*ctx,stru
+- outl(0xcf8,0x80000004u|((uint32_t)p->bus<<16)|((uint32_t)p->slot<<11)|((uint32_t)p->func<<8));outw(0xcfc,(uint16_t)(command|5|0x400));outb(port+18,0);if(inb(port+18)!=0)return 0;outb(port+18,1);outb(port+18,3);uint32_t features=inl(port);if(!(features&(1u<<9))||(features&(1u<<5)))return fail();if(inl(port+20)!=STATE_DISK_SECTORS||inl(port+24)!=0)return fail();outl(port+4,1u<<9);outw(port+14,0);queue_size=inw(port+12);if(queue_size<3||queue_size>256||(queue_size&(queue_size-1)))return fail();for(unsigned i=0;i<sizeof ring;i++)ring[i]=0;avail=(volatile uint16_t*)(ring+16*queue_size);used=(volatile uint16_t*)(ring+((16*queue_size+6+2*queue_size+4095)&~4095u));avail[0]=1;used_index=avail_index=0;outl(port+8,(uint32_t)((uintptr_t)ring>>12));if(inl(port+8)!=(uint32_t)((uintptr_t)ring>>12))return fail();outb(port+18,7);healthy=1;io->ctx=0;io->read=read_sector;io->write=write_sector;io->flush=flush;struct state_layout layout;if(state_load(io,&layout)<0)return fail();return 1;}
++ OV_STAGE(4);outl(0xcf8,0x80000004u|((uint32_t)p->bus<<16)|((uint32_t)p->slot<<11)|((uint32_t)p->func<<8));outw(0xcfc,(uint16_t)(command|5|0x400));outb(port+18,0);if(inb(port+18)!=0)return 0;outb(port+18,1);outb(port+18,3);OV_STAGE(5);uint32_t features=inl(port);if(!(features&(1u<<9))||(features&(1u<<5)))return fail();OV_STAGE(6);if(inl(port+20)!=STATE_DISK_SECTORS||inl(port+24)!=0)return fail();OV_STAGE(7);outl(port+4,1u<<9);outw(port+14,0);queue_size=inw(port+12);OV_STAGE(7u|((unsigned)queue_size<<8));if(queue_size<3||queue_size>OV_QUEUE_MAX||(queue_size&(queue_size-1)))return fail();OV_STAGE(8);for(unsigned i=0;i<sizeof ring;i++)ring[i]=0;avail=(volatile uint16_t*)(ring+16*queue_size);used=(volatile uint16_t*)(ring+((16*queue_size+6+2*queue_size+4095)&~4095u));avail[0]=1;used_index=avail_index=0;outl(port+8,(uint32_t)((uintptr_t)ring>>12));if(inl(port+8)!=(uint32_t)((uintptr_t)ring>>12))return fail();outb(port+18,7);OV_STAGE(9);healthy=1;io->ctx=0;io->read=read_sector;io->write=write_sector;io->flush=flush;
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++ if(!ov_store_media(io))return fail();
++ OV_STAGE(10);
++#else
++ struct state_layout layout;if(state_load(io,&layout)<0)return fail();
++#endif
++ return 1;}
+diff --git a/src/virtio_state.h b/src/virtio_state.h
+index 7b3921c..0d7ff67 100644
+--- a/src/virtio_state.h
++++ b/src/virtio_state.h
+@@ -6,0 +7,3 @@ int virtio_state_init(const struct pci_inventory*,pci_read,void*,struct state_io
++#ifdef VORAMNIA_OMNIVAULT_SAVE_PREVIEW
++unsigned virtio_omnivault_stage(void);
++#endif

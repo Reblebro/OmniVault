@@ -1,0 +1,15 @@
+*.img
+*.raw
+*.qcow2
+*.kdbx
+*.ovault
+*.zip
+*.fd
+*.pem
+*.key
+*.log
+*.ppm
+*.so
+__pycache__/
+build/
+src/omnivault_fixture.h
