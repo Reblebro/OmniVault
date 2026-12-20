@@ -45,6 +45,7 @@ private struct TransferView: View {
                 Text(status)
                 if let passkey = pending {
                     Text(passkey.relyingPartyIdentifier).textSelection(.disabled)
+                    Text(passkey.userName).textSelection(.disabled)
                     SecureField("64-character code from your ThinkPad", text: $transferCode)
                         .textContentType(nil)
                         .textInputAutocapitalization(.never)
@@ -54,10 +55,10 @@ private struct TransferView: View {
                 }
             }
         }
-        .onContinueUserActivity(ASCredentialExchangeActivityType) { activity in
+        .onContinueUserActivity(ASCredentialExchangeActivity) { activity in
             guard !importing, !exporting else { return }
             clearPending()
-            guard let token = activity.userInfo?["ASCredentialImportToken"] as? UUID else {
+            guard let token = activity.userInfo?[ASCredentialImportToken] as? UUID else {
                 status = "No valid Apple Passwords transfer was received."
                 return
             }
