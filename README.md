@@ -11,3 +11,5 @@ Original native credential-vault research prototype for Voramnia, by Omnivareth.
 [Build and reproduce the VM checks](docs/native.md) · [Storage profile and limits](docs/storage.md)
 
 No third-party application or cryptography library is included in the guest. The original OmniVault crypto code implements published specifications and calls the existing Voramnia SHA-256 function. Python cryptographic tools are host-side references for independently generating and checking fictional data; they are not built into Voramnia.
+
+[Offline Apple passkey transfer companion (preview)](passkeys/README.md)

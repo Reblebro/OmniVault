@@ -1,0 +1,3 @@
+-r requirements.txt
+fido2==2.3.0
+playwright==1.66.1

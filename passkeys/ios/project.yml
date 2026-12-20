@@ -1,0 +1,50 @@
+name: OmniVaultReceiver
+options:
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  OmniVaultReceiver:
+    type: application
+    platform: iOS
+    sources: [Receiver]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.omnivareth.omnivault.receiver
+    info:
+      path: Receiver-Info.plist
+      properties:
+        CFBundleDisplayName: OmniVault Transfer
+        UILaunchScreen: {}
+        NSUserActivityTypes: [ASCredentialExchangeActivityType]
+    entitlements:
+      path: Receiver.entitlements
+      properties:
+        com.apple.developer.authentication-services.autofill-credential-provider: true
+    dependencies:
+      - target: OmniVaultProvider
+        embed: true
+  OmniVaultProvider:
+    type: app-extension
+    platform: iOS
+    sources: [Provider]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.omnivareth.omnivault.receiver.provider
+    info:
+      path: Provider-Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.authentication-services-credential-provider-ui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).Provider
+          NSExtensionAttributes:
+            ASCredentialProviderExtensionCapabilities:
+              SupportsCredentialExchange: true
+              SupportedCredentialExchangeVersions: ["1.0"]
+    entitlements:
+      path: Provider.entitlements
+      properties:
+        com.apple.developer.authentication-services.autofill-credential-provider: true
