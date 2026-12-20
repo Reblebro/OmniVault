@@ -9,7 +9,7 @@ as the sign-in provider. There is no native OmniVault provider for arbitrary bro
 
 ## Workflow
 
-1. Build and sign the iPhone app **and** bundled extension in Xcode for a physical iOS 26+
+1. Build and sign the iPhone app **and** bundled extension in Xcode for a physical iOS 26.4+
    device. In `ios/`, run `xcodegen generate`. Choose a development team and unique,
    matching bundle IDs if needed, then enable the AutoFill Credential Provider capability
    for both targets. The provisioning profiles must actually include that capability.
