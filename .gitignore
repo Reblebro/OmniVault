@@ -13,3 +13,6 @@
 __pycache__/
 build/
 src/omnivault_fixture.h
+
+*.ovpass
+.venv-ovpass/

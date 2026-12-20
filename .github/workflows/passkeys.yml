@@ -1,0 +1,34 @@
+name: OmniVault passkey preview
+on:
+  push:
+    paths: ['passkeys/**', '.github/workflows/passkeys.yml']
+  pull_request:
+    paths: ['passkeys/**', '.github/workflows/passkeys.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux-storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/ov"
+          "$RUNNER_TEMP/ov/bin/pip" install -r passkeys/requirements.txt
+          PYTHONPATH=passkeys:passkeys/tests "$RUNNER_TEMP/ov/bin/python" -m unittest discover -s passkeys/tests -v
+  ios-unsigned-build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: passkeys/ios
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project OmniVaultReceiver.xcodeproj -scheme OmniVaultReceiver \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/omnivault" CODE_SIGNING_ALLOWED=NO build

@@ -1,0 +1,2 @@
+cryptography==51.0.1
+pykeepass==4.2.0
