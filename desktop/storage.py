@@ -1,10 +1,12 @@
 """OmniVault Desktop storage. Uses PyKeePass, not a local crypto implementation."""
 import contextlib
 import ctypes
+from datetime import datetime, timezone
 import fcntl
 import os
 from pathlib import Path
 import secrets
+import re
 import stat
 import string
 import tempfile
@@ -12,6 +14,9 @@ import tempfile
 from pykeepass import PyKeePass, create_database
 
 NAME = "OmniVault.kdbx"
+RECOVERED = "OmniVault-Recovered.kdbx"
+BACKUP_PATTERN = re.compile(r"OmniVault-Backup-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}\.kdbx")
+MAX_FILE_SIZE = 32 * 1024 * 1024
 FLAGS = os.O_CLOEXEC | os.O_NOFOLLOW
 SYMBOLS = "!@#$%^&*()-_=+[]{}:,.?"
 
@@ -48,7 +53,8 @@ def _create_without_replacement(directory, source, target):
 
 
 class Vault:
-    def __init__(self, directory):
+    def __init__(self, directory, recovered=False):
+        self.name = RECOVERED if recovered else NAME
         self.path = Path(directory)
         self.path.mkdir(mode=0o700, exist_ok=True)
         self.dfd = os.open(self.path, os.O_DIRECTORY | FLAGS)
@@ -69,7 +75,7 @@ class Vault:
 
     def exists(self):
         try:
-            s = os.stat(NAME, dir_fd=self.dfd, follow_symlinks=False)
+            s = os.stat(self.name, dir_fd=self.dfd, follow_symlinks=False)
         except FileNotFoundError:
             return False
         _check(s)
@@ -78,17 +84,22 @@ class Vault:
     def _open(self, name, phrase):
         with os.fdopen(os.open(name, os.O_RDONLY | os.O_NONBLOCK | FLAGS,
                                dir_fd=self.dfd), "rb") as f:
-            _check(os.fstat(f.fileno()))
+            st = os.fstat(f.fileno())
+            _check(st)
+            if not 0 < st.st_size <= MAX_FILE_SIZE:
+                raise ValueError("Unexpected vault file size.")
             db = PyKeePass(f, password=phrase)
         if db.version < (4, 0) or db.kdf_algorithm not in {"argon2", "argon2id"}:
             raise ValueError("OmniVault expects KDBX 4 with Argon2.")
         return db
 
     def unlock(self, phrase):
-        db = self._open(NAME, phrase)
+        db = self._open(self.name, phrase)
         self.db, self.phrase = db, phrase
 
     def create(self, phrase):
+        if self.name != NAME:
+            raise PermissionError("Use the primary vault to create a new vault.")
         if len(phrase) < 20 or len(phrase) > 512:
             raise ValueError("Use a unique master passphrase of 20–512 characters.")
         if self.exists():
@@ -110,11 +121,11 @@ class Vault:
             self._open(name, phrase)
             if create:
                 # Atomic creation, never overwrite any entry at the destination.
-                _create_without_replacement(self.dfd, name, NAME)
+                _create_without_replacement(self.dfd, name, self.name)
             else:
                 if not self.exists():
                     raise FileNotFoundError("Vault was moved.")
-                os.replace(name, NAME, src_dir_fd=self.dfd, dst_dir_fd=self.dfd)
+                os.replace(name, self.name, src_dir_fd=self.dfd, dst_dir_fd=self.dfd)
             os.fsync(self.dfd)
         finally:
             with contextlib.suppress(FileNotFoundError):
@@ -124,6 +135,8 @@ class Vault:
         return list(self.db.entries) if self.db is not None else []
 
     def put(self, title, username, password, url="", entry=None):
+        if self.name != NAME:
+            raise PermissionError("Recovered vaults are read-only in this preview.")
         if self.db is None:
             raise RuntimeError("Vault is locked.")
         if (not title.strip() or not password or
@@ -144,6 +157,48 @@ class Vault:
             # keep a mutated in-memory database after an uncertain disk outcome.
             self.lock()
             raise
+
+    def backups(self):
+        return sorted((name for name in os.listdir(self.dfd) if BACKUP_PATTERN.fullmatch(name)),
+                      reverse=True)
+
+    def _verified_copy(self, source, target, phrase):
+        fd, temp_path = tempfile.mkstemp(prefix=".pending-copy-", dir=self.bound)
+        temp_name = Path(temp_path).name
+        try:
+            with os.fdopen(fd, "wb") as out:
+                with os.fdopen(os.open(source, os.O_RDONLY | os.O_NONBLOCK | FLAGS,
+                                       dir_fd=self.dfd), "rb") as inp:
+                    info = os.fstat(inp.fileno())
+                    _check(info)
+                    if not 0 < info.st_size <= MAX_FILE_SIZE:
+                        raise ValueError("Unexpected vault file size.")
+                    # Bound the read even if another process changes the file.
+                    data = inp.read(MAX_FILE_SIZE + 1)
+                    if len(data) != info.st_size:
+                        raise OSError("Vault changed while being read.")
+                    out.write(data)
+                out.flush()
+                os.fsync(out.fileno())
+            self._open(temp_name, phrase)
+            _create_without_replacement(self.dfd, temp_name, target)
+            os.fsync(self.dfd)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(temp_name, dir_fd=self.dfd)
+
+    def backup(self):
+        if self.db is None or self.name != NAME:
+            raise RuntimeError("Unlock the primary vault before making a backup.")
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        name = f"OmniVault-Backup-{stamp}-{secrets.token_hex(4)}.kdbx"
+        self._verified_copy(self.name, name, self.phrase)
+        return name
+
+    def restore(self, backup, phrase):
+        if self.db is not None or self.name != NAME or not BACKUP_PATTERN.fullmatch(backup):
+            raise ValueError("Select an OmniVault backup while the vault is locked.")
+        self._verified_copy(backup, RECOVERED, phrase)
 
     def lock(self):
         self.db = None
