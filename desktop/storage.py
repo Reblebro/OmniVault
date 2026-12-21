@@ -53,6 +53,10 @@ def _create_without_replacement(directory, source, target):
         raise OSError(error, os.strerror(error))
 
 
+def _identity(s):
+    return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
+
+
 class Vault:
     def __init__(self, directory, recovered=False):
         self.name = RECOVERED if recovered else NAME
@@ -62,6 +66,7 @@ class Vault:
         self.lockfd = None
         self.db = None
         self.phrase = None
+        self.original = None
         try:
             _check(os.fstat(self.dfd), directory=True)
             # Use the opened directory rather than resolving its pathname again.
@@ -82,7 +87,7 @@ class Vault:
         _check(s)
         return True
 
-    def _open(self, name, phrase):
+    def _open(self, name, phrase, record_identity=False):
         with os.fdopen(os.open(name, os.O_RDONLY | os.O_NONBLOCK | FLAGS,
                                dir_fd=self.dfd), "rb") as f:
             st = os.fstat(f.fileno())
@@ -90,13 +95,22 @@ class Vault:
             if not 0 < st.st_size <= MAX_FILE_SIZE:
                 raise ValueError("Unexpected vault file size.")
             db = PyKeePass(f, password=phrase)
+            if _identity(st) != _identity(os.fstat(f.fileno())):
+                raise OSError("Vault changed while it was opening.")
         if db.version < (4, 0) or db.kdf_algorithm not in {"argon2", "argon2id"}:
             raise ValueError("OmniVault expects KDBX 4 with Argon2.")
-        return db
+        return (db, _identity(st)) if record_identity else db
+
+    def _assert_unchanged(self):
+        s = os.stat(self.name, dir_fd=self.dfd, follow_symlinks=False)
+        _check(s)
+        if _identity(s) != self.original:
+            raise OSError("Vault changed outside OmniVault. Reopen it before editing.")
 
     def unlock(self, phrase):
-        db = self._open(self.name, phrase)
-        self.db, self.phrase = db, phrase
+        self.lock()
+        db, original = self._open(self.name, phrase, record_identity=True)
+        self.db, self.phrase, self.original = db, phrase, original
 
     def create(self, phrase):
         if self.name != NAME:
@@ -124,9 +138,9 @@ class Vault:
                 # Atomic creation, never overwrite any entry at the destination.
                 _create_without_replacement(self.dfd, name, self.name)
             else:
-                if not self.exists():
-                    raise FileNotFoundError("Vault was moved.")
+                self._assert_unchanged()
                 os.replace(name, self.name, src_dir_fd=self.dfd, dst_dir_fd=self.dfd)
+                self.original = _identity(os.stat(self.name, dir_fd=self.dfd, follow_symlinks=False))
             os.fsync(self.dfd)
         finally:
             with contextlib.suppress(FileNotFoundError):
@@ -145,16 +159,17 @@ class Vault:
             any(len(x) > lim for x, lim in ((title, 256), (username, 1024),
                                             (password, 4096), (url, 2048), (saved_note, 16384)))):
             raise ValueError("Enter a title and either a password or a recovery note.")
-        if entry is None:
-            self.db.add_entry(self.db.root_group, title, username, password, url=url,
-                              notes=saved_note, force_creation=True)
-        else:
-            if entry not in self.db.entries:
-                raise ValueError("Select an entry from this vault.")
-            entry.title, entry.username, entry.password, entry.url = title, username, password, url
-            if notes is not None:
-                entry.notes = saved_note
+        if entry is not None and entry not in self.db.entries:
+            raise ValueError("Select an entry from this vault.")
         try:
+            self._assert_unchanged()
+            if entry is None:
+                self.db.add_entry(self.db.root_group, title, username, password, url=url,
+                                  notes=saved_note, force_creation=True)
+            else:
+                entry.title, entry.username, entry.password, entry.url = title, username, password, url
+                if notes is not None:
+                    entry.notes = saved_note
             self._write(self.phrase)
         except BaseException:
             # The write may already have reached rename. Never retry silently or
@@ -186,6 +201,7 @@ class Vault:
         # No editing existing rows. If anything fails after mutation, lock and
         # force a fresh read from disk before a retry.
         try:
+            self._assert_unchanged()
             root = self.db.root_group
             groups = {g.name: g for g in root.subgroups}
             for row in additions:
@@ -234,6 +250,7 @@ class Vault:
     def backup(self):
         if self.db is None or self.name != NAME:
             raise RuntimeError("Unlock the primary vault before making a backup.")
+        self._assert_unchanged()
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         name = f"OmniVault-Backup-{stamp}-{secrets.token_hex(4)}.kdbx"
         self._verified_copy(self.name, name, self.phrase)
@@ -247,6 +264,7 @@ class Vault:
     def lock(self):
         self.db = None
         self.phrase = None
+        self.original = None
 
     def close(self):
         self.lock()
