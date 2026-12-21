@@ -4,7 +4,7 @@ import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
-from storage import NAME, Vault, generate
+from storage import NAME, RECOVERED, Vault, generate
 
 PHRASE = "disposable tide clay forest orbit specimen"
 VALUE = "syntheticEntryNotARealCredential"
@@ -81,6 +81,49 @@ class StorageTests(unittest.TestCase):
         self.addCleanup(copy.close)
         copy.unlock(PHRASE)
         self.assertEqual(copy.entries()[0].password, VALUE)
+
+    def test_verified_backup_and_recovery_refuses_wrong_key_and_overwrite(self):
+        self.v.create(PHRASE)
+        self.v.put("Before", "", VALUE)
+        backup = self.v.backup()
+        self.assertEqual(self.v.backups(), [backup])
+        self.assertEqual((self.root / backup).read_bytes(), (self.root / NAME).read_bytes())
+        self.v.put("After", "", VALUE + "new")
+        newer = (self.root / NAME).read_bytes()
+        self.v.lock()
+        with self.assertRaises(Exception):
+            self.v.restore(backup, "incorrect master phrase")
+        self.assertFalse((self.root / RECOVERED).exists())
+        self.v.restore(backup, PHRASE)
+        saved = (self.root / RECOVERED).read_bytes()
+        with self.assertRaises(FileExistsError):
+            self.v.restore(backup, PHRASE)
+        self.assertEqual((self.root / RECOVERED).read_bytes(), saved)
+        self.assertEqual((self.root / NAME).read_bytes(), newer)
+        self.v.close()
+        copy = Vault(self.root, recovered=True)
+        self.addCleanup(copy.close)
+        copy.unlock(PHRASE)
+        self.assertEqual([e.title for e in copy.entries()], ["Before"])
+        with self.assertRaises(PermissionError):
+            copy.put("No edits", "", VALUE)
+
+    def test_restore_rejects_modified_or_linked_backup(self):
+        self.v.create(PHRASE)
+        name = self.v.backup()
+        path = self.root / name
+        damaged = bytearray(path.read_bytes())
+        damaged[-10] ^= 1
+        path.write_bytes(damaged)
+        self.v.lock()
+        with self.assertRaises(Exception):
+            self.v.restore(name, PHRASE)
+        path.unlink()
+        path.symlink_to(self.root / NAME)
+        with self.assertRaises(OSError):
+            self.v.restore(name, PHRASE)
+        self.assertFalse((self.root / RECOVERED).exists())
+        self.assertFalse(list(self.root.glob(".pending-copy-*")))
 
     def test_symlink_and_permissions(self):
         other = Path(self.tmp.name) / "other"
