@@ -387,6 +387,8 @@ def main():
     libc = ctypes.CDLL(None, use_errno=True)
     if libc.prctl(4, 0, 0, 0, 0) != 0 or libc.prctl(3, 0, 0, 0, 0) != 0:
         raise SystemExit("Cannot disable process dumps. Vault not opened.")
+    GLib.set_prgname("org.omnivareth.OmniVault")
+    GLib.set_application_name("OmniVault")
     app = Gtk.Application(application_id="org.omnivareth.OmniVault",
                           flags=Gio.ApplicationFlags.NON_UNIQUE)
     app.connect("activate", lambda *_: Window(app).present())
