@@ -26,8 +26,12 @@ fi
 mkdir -p -m 700 -- "$target"
 [[ -O "$target" && $(stat -c %a -- "$target") == 700 ]] ||
   { echo 'OmniVault requires an owner-only data directory.' >&2; exit 1; }
-[[ -x "$here/.venv/bin/python" ]] ||
-  { echo 'Install the preview dependencies first; see README.md.' >&2; exit 1; }
+sum=$(sha256sum -- "$here/requirements.txt")
+sum=${sum%% *}
+[[ -x "$here/.venv/bin/python" && ! -L "$here/.venv" &&
+   -f "$here/.venv/.omnivault-deps" &&
+   "$(cat "$here/.venv/.omnivault-deps")" == "$sum" ]] ||
+  { echo 'Install the verified preview dependencies first: bash setup.sh' >&2; exit 1; }
 for name in omnivault.py storage.py nordpass.py; do
   [[ -f "$here/$name" && ! -L "$here/$name" ]] ||
     { echo "Missing OmniVault runtime file: $name" >&2; exit 1; }
