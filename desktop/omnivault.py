@@ -3,11 +3,24 @@ import ctypes
 import os
 from pathlib import Path
 import sys
+import time
 
 import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, Gio, GLib
 from storage import NAME, Vault, generate
+
+
+IDLE_LIMIT_NS = 180_000_000_000
+SUSPEND_GAP_NS = 2_000_000_000
+
+
+def boot_clock():
+    return time.clock_gettime_ns(time.CLOCK_BOOTTIME)
+
+
+def sleep_offset():
+    return boot_clock() - time.monotonic_ns()
 
 
 class Window(Gtk.ApplicationWindow):
@@ -17,25 +30,32 @@ class Window(Gtk.ApplicationWindow):
         self.vault = None
         self.selection = None
         self.reveal_timer = None
-        self.last_input = GLib.get_monotonic_time()
+        self.last_input = boot_clock()
+        self.sleep_mark = sleep_offset()
         self.connect("notify::is-active", lambda *_: self.hide_secret())
         self.connect("close-request", self.close_vault)
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self.touch)
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         self.add_controller(keys)
         clicks = Gtk.GestureClick()
         clicks.connect("pressed", self.touch)
+        clicks.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         self.add_controller(clicks)
-        GLib.timeout_add_seconds(5, self.check_idle)
+        GLib.timeout_add_seconds(1, self.check_idle)
         self.show_locked()
 
     def touch(self, *_):
-        self.last_input = GLib.get_monotonic_time()
+        # Check before refreshing the timer, including the first click after sleep.
+        self.check_idle()
+        self.last_input = boot_clock()
         return False
 
     def check_idle(self):
         if self.vault and self.vault.db is not None:
-            if GLib.get_monotonic_time() - self.last_input >= 180_000_000:
+            idle = boot_clock() - self.last_input >= IDLE_LIMIT_NS
+            suspended = sleep_offset() - self.sleep_mark >= SUSPEND_GAP_NS
+            if idle or suspended:
                 self.lock()
         return True
 
@@ -127,7 +147,8 @@ class Window(Gtk.ApplicationWindow):
             self.close_vault()
             self.banner.set_text("Couldn’t open the vault. Check your passphrase, files or another running copy.")
             return
-        self.touch()
+        self.last_input = boot_clock()
+        self.sleep_mark = sleep_offset()
         self.show_open()
 
     def show_open(self):
