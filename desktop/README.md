@@ -40,9 +40,15 @@ on lock.
 
 The preview has its own directory, `~/.local/share/omnivault-desktop-preview`.
 It neither consumes the Lab vault nor opens any existing provider automatically.
-An encrypted backup is a copy of `OmniVault.kdbx` made while the app is closed;
-keep it on a separate local disk and test recovery with disposable entries.
-No deletion, plaintext import/export, clipboard copy, or platform passkey
+With the primary vault unlocked, choose **Make encrypted backup**. OmniVault
+reopens and authenticates the encrypted copy before publishing it. Copy that
+file to a separate drive: a same-disk backup doesn't survive drive failure.
+For a recovery drill, put a backup back in the private OmniVault directory
+with mode 600, lock the app, select it, and enter the backup’s passphrase.
+**Restore to a separate copy** creates `OmniVault-Recovered.kdbx`, never
+overwrites it or the primary, and allows read-only verification via **Open
+recovered copy**. If a prior recovered file exists, move it outside the vault
+directory yourself before restoring another. No deletion, plaintext import/export, clipboard copy, or platform passkey
 provider in this preview.
 
 Development check: `.venv/bin/python -B -m unittest -v`.
