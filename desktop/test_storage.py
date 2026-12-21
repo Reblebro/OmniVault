@@ -125,6 +125,26 @@ class StorageTests(unittest.TestCase):
         self.assertFalse((self.root / RECOVERED).exists())
         self.assertFalse(list(self.root.glob(".pending-copy-*")))
 
+    def test_recovery_note_without_password_is_preserved_and_backed_up(self):
+        self.v.create(PHRASE)
+        note = "example-offline-code-one\nexample-offline-code-two"
+        self.v.put("Recovery", "", "", notes=note)
+        e, = self.v.entries()
+        self.v.put("GitHub recovery", "", "", entry=e)
+        saved = self.root / NAME
+        self.assertNotIn(b"example-offline-code-one", saved.read_bytes())
+        backup = self.v.backup()
+        self.v.lock()
+        self.v.restore(backup, PHRASE)
+        self.v.close()
+        restored = Vault(self.root, recovered=True)
+        self.addCleanup(restored.close)
+        restored.unlock(PHRASE)
+        e, = restored.entries()
+        self.assertEqual((e.title, e.notes), ("GitHub recovery", note))
+        with self.assertRaises(PermissionError):
+            restored.put("Rewrite", "", "", entry=e, notes="not allowed")
+
     def test_symlink_and_permissions(self):
         other = Path(self.tmp.name) / "other"
         other.write_text("unchanged")
