@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="OmniVault">
+  <rect x="6" y="6" width="116" height="116" rx="24" fill="#182642"/>
+  <path fill="#66c7d8" fill-rule="evenodd" d="M30 30h68v68H30zm15 15v38h38V45z"/>
+  <rect x="56" y="56" width="16" height="16" fill="#66c7d8"/>
+</svg>
