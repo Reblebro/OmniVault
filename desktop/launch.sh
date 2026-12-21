@@ -38,7 +38,7 @@ for name in omnivault.py storage.py nordpass.py; do
 done
 args=(--unshare-all --unshare-user --disable-userns --cap-drop ALL --die-with-parent --new-session --clearenv
   --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64
-  --proc /proc --dev /dev --tmpfs /tmp --dir /runtime
+  --ro-bind-try /etc/fonts /etc/fonts --proc /proc --dev /dev --tmpfs /tmp --dir /runtime
   --dir /app --ro-bind "$here/.venv" /app/.venv
   --ro-bind "$here/omnivault.py" /app/omnivault.py --ro-bind "$here/storage.py" /app/storage.py
   --ro-bind "$here/nordpass.py" /app/nordpass.py
