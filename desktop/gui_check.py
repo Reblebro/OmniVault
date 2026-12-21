@@ -70,4 +70,26 @@ with tempfile.TemporaryDirectory() as t:
     w.start(False)
     assert sorted(e.title for e in w.vault.entries()) == ["Lantern", "Workshop test"]
     w.lock()
-    print("GTK local import, recovery, idle/suspend lock, and password workflow passed.")
+    w.master.set_text(text)
+    w.start(False)
+    w.title_field.set_text("Two backup codes")
+    w.toggle_notes()
+    codes = "fictitious-case-a\nfictitious-case-b"
+    w.notes_buffer.set_text(codes)
+    w.save()
+    assert not w.notes_panel.get_visible()
+    w.lock()
+    w.master.set_text(text)
+    w.start(False)
+    row = w.rows.get_first_child()
+    while row.entry.title != "Two backup codes":
+        row = row.get_next_sibling()
+    w.select_entry(None, row)
+    assert not w.notes_panel.get_visible()
+    w.toggle_notes()
+    assert w.notes_buffer.get_text(*w.notes_buffer.get_bounds(), False) == codes
+    w.focus_changed()
+    assert not w.notes_panel.get_visible()
+    assert w.notes_buffer.get_char_count() == 0
+    w.lock()
+    print("GTK recovery-note entry, persistence, masking, import and backup passed.")
