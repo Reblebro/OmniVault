@@ -53,6 +53,17 @@ recovered copy**. If a prior recovered file exists, move it outside the vault
 directory yourself before restoring another. No deletion, plaintext export, clipboard copy, or platform passkey provider
 in this preview.
 
+## Recovery notes
+
+Use **New**, type a title, then choose **Recovery note** to store multiline
+notes or disposable recovery codes. A note-only entry does not need a
+password. Click **Save** before switching windows; hiding the note,
+switching entries, losing window focus or locking clears the visible
+editor and any unsaved note changes. Recovery notes are included in
+encrypted backups and remain hidden by default when recovered. The note
+editor does not automatically copy anything, but your desktop session can
+observe what you see and type.
+
 ## NordPass password migration preview
 
 Use only a disposable export while this build is under review. Keep NordPass
@@ -72,7 +83,7 @@ new, already saved, conflicting and unsupported counts without displaying
 passwords. Choose **Import listed passwords** only if those counts make
 sense. Existing entries are never overwritten. Password titles, usernames,
 addresses, notes and folder names are preserved in the encrypted vault.
-The product currently does not expose imported notes or folders in its GUI.
+Imported notes are viewable with **Recovery note**. Imported folder names are preserved in the database but are not shown in a folder tree.
 Cards, standalone notes, additional fields such as TOTP, and
 [passkeys](https://support.nordpass.com/hc/en-us/articles/12984678202641-Passkeys-FAQs)
 do not transfer through this importer. A passkey absent from the CSV cannot
