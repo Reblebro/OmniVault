@@ -32,7 +32,7 @@ bash launch.sh
 
 Only installation uses the network. The launcher refuses to start without
 the sandbox and rejects root. It drops Linux capabilities, prevents nested
-user namespaces, and mounts only the two application modules, its Python
+user namespaces, and mounts only the application modules, its Python
 environment, the read-only system runtime, the Wayland display socket, and
 one writable private data directory. It does not mount your home directory. It does not expose the browser profile, clipboard
 tools, or session D-Bus. Use a trusted graphical session: the compositor and
@@ -50,8 +50,37 @@ with mode 600, lock the app, select it, and enter the backup’s passphrase.
 **Restore to a separate copy** creates `OmniVault-Recovered.kdbx`, never
 overwrites it or the primary, and allows read-only verification via **Open
 recovered copy**. If a prior recovered file exists, move it outside the vault
-directory yourself before restoring another. No deletion, plaintext import/export, clipboard copy, or platform passkey
-provider in this preview.
+directory yourself before restoring another. No deletion, plaintext export, clipboard copy, or platform passkey provider
+in this preview.
+
+## NordPass password migration preview
+
+Use only a disposable export while this build is under review. Keep NordPass
+signed in and do not delete its original items. [NordPass Desktop can export
+a CSV](https://support.nordpass.com/hc/en-us/articles/360007646477-How-to-export-passwords-from-NordPass).
+**The CSV is plaintext.** Don't put it in a synced folder, repository, email,
+or chat. Choose a private local directory before exporting, then restrict
+the file and launch OmniVault with only that file mounted read-only:
+
+```bash
+chmod 600 -- "/private/local/path/nordpass.csv"
+bash launch.sh --import-csv "/private/local/path/nordpass.csv"
+```
+
+Unlock the primary vault and choose **Preview NordPass import**. It shows
+new, already saved, conflicting and unsupported counts without displaying
+passwords. Choose **Import listed passwords** only if those counts make
+sense. Existing entries are never overwritten. Password titles, usernames,
+addresses, notes and folder names are preserved in the encrypted vault.
+The product currently does not expose imported notes or folders in its GUI.
+Cards, standalone notes, additional fields such as TOTP, and
+[passkeys](https://support.nordpass.com/hc/en-us/articles/12984678202641-Passkeys-FAQs)
+do not transfer through this importer. A passkey absent from the CSV cannot
+be counted. Leave everything in NordPass and do not infer that a zero skip
+count means an entire source vault was migrated.
+
+After verifying recovery and entries with disposable data, remove any
+staging CSV you no longer need. The app never deletes the CSV for you.
 
 Development check: `.venv/bin/python -B -m unittest -v`.
 Release gates: independent code and dependency review, Wayland launch and
