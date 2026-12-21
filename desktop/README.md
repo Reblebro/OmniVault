@@ -28,8 +28,10 @@ Wayland, and bubblewrap. From this directory, using your normal user account:
 ```bash
 bash setup.sh
 bash launch.sh --check
-bash launch.sh
+bash register-desktop.sh
 ```
+
+After registering, search for **OmniVault** in your app launcher. The entry uses the cyan square-and-dot mark from OmniVault’s Voramnia interface. Keep the installed folder in place; the shortcut points to it. Remove just the menu entry to hide the shortcut without touching vault data.
 
 Only installation uses the network. Setup uses the version-and-SHA-256 lock
 for 13 Python wheels, including transitive dependencies. It refuses source
