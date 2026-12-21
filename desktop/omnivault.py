@@ -1,4 +1,5 @@
 """OmniVault Desktop: a local GTK interface. Run with launch.sh."""
+import ctypes
 import os
 from pathlib import Path
 import sys
@@ -221,6 +222,9 @@ def main():
                   for line in Path("/proc/net/dev").read_text().splitlines()[2:]]
     if any(interface != "lo" for interface in interfaces):
         raise SystemExit("Off-device network interface detected. Vault not opened.")
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(4, 0, 0, 0, 0) != 0 or libc.prctl(3, 0, 0, 0, 0) != 0:
+        raise SystemExit("Cannot disable process dumps. Vault not opened.")
     app = Gtk.Application(application_id="org.omnivareth.OmniVault",
                           flags=Gio.ApplicationFlags.NON_UNIQUE)
     app.connect("activate", lambda *_: Window(app).present())
