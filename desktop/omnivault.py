@@ -7,7 +7,7 @@ import sys
 import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, Gio, GLib
-from storage import Vault, generate
+from storage import NAME, Vault, generate
 
 
 class Window(Gtk.ApplicationWindow):
@@ -65,13 +65,52 @@ class Window(Gtk.ApplicationWindow):
         root.append(self.confirm)
         controls = Gtk.Box(spacing=8)
         controls.append(self.button("Unlock", lambda: self.start(False)))
+        controls.append(self.button("Open recovered copy", lambda: self.start(False, True)))
         controls.append(self.button("Create vault", lambda: self.start(True)))
         root.append(controls)
+        recovery = Gtk.Box(spacing=8)
+        try:
+            probe = Vault(os.environ["OMNIVAULT_DATA"])
+            try:
+                self.backup_names = probe.backups()
+            finally:
+                probe.close()
+        except (OSError, ValueError):
+            self.backup_names = []
+        if self.backup_names:
+            self.backup_choice = Gtk.DropDown.new_from_strings(self.backup_names)
+            recovery.append(self.backup_choice)
+            recovery.append(self.button("Restore to a separate copy", self.restore))
+            root.append(Gtk.Label(label="Use the backup’s passphrase above. Restore never replaces the primary vault.",
+                                  xalign=0, wrap=True))
+            root.append(recovery)
         root.append(self.banner)
         self.master.connect("activate", lambda *_: self.start(False))
         self.master.grab_focus()
 
-    def start(self, create):
+    def restore(self):
+        phrase = self.master.get_text()
+        self.master.set_text("")
+        self.confirm.set_text("")
+        index = self.backup_choice.get_selected()
+        if not phrase or index >= len(self.backup_names):
+            self.banner.set_text("Select a backup and enter its master passphrase.")
+            return
+        try:
+            vault = Vault(os.environ["OMNIVAULT_DATA"])
+            try:
+                vault.restore(self.backup_names[index], phrase)
+            finally:
+                vault.close()
+        except FileExistsError:
+            self.banner.set_text("A recovered copy already exists. No vault was overwritten.")
+            return
+        except Exception:
+            self.banner.set_text("Restore could not be confirmed. Check the passphrase or existing recovered copy.")
+            return
+        self.banner.set_text("Restored separately. Re-enter its passphrase and choose Open recovered copy.")
+
+    def start(self, create, recovered=False):
         secret, repeat = self.master.get_text(), self.confirm.get_text()
         self.master.set_text("")
         self.confirm.set_text("")
@@ -79,7 +118,7 @@ class Window(Gtk.ApplicationWindow):
             self.banner.set_text("For a new vault, match two passphrases of at least 20 characters.")
             return
         try:
-            self.vault = Vault(os.environ["OMNIVAULT_DATA"])
+            self.vault = Vault(os.environ["OMNIVAULT_DATA"], recovered=recovered)
             if create:
                 self.vault.create(secret)
             else:
@@ -92,11 +131,15 @@ class Window(Gtk.ApplicationWindow):
         self.show_open()
 
     def show_open(self):
-        root = self.page("Unlocked · Locks after 3 minutes idle · No sync or updater")
+        recovered = self.vault.name != NAME
+        root = self.page("Recovered copy · Read-only · Locks after 3 minutes idle" if recovered else
+                         "Unlocked · Locks after 3 minutes idle · No sync or updater")
         top = Gtk.Box(spacing=8)
         self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="Find a title, username or site")
         self.search.connect("search-changed", lambda *_: self.refresh())
         top.append(self.search)
+        if not recovered:
+            top.append(self.button("Make encrypted backup", self.make_backup))
         top.append(self.button("Lock", self.lock))
         root.append(top)
         self.rows = Gtk.ListBox()
@@ -109,14 +152,18 @@ class Window(Gtk.ApplicationWindow):
         self.url_field = Gtk.Entry(placeholder_text="Website (optional)")
         self.password = Gtk.PasswordEntry(placeholder_text="Password")
         for field in (self.title_field, self.user_field, self.url_field, self.password):
+            if recovered:
+                field.set_editable(False)
             root.append(field)
         controls = Gtk.Box(spacing=8)
-        controls.append(self.button("New", self.reset_form))
-        controls.append(self.button("Generate", self.generate_password))
-        self.symbols = Gtk.CheckButton(label="Symbols", active=True)
-        controls.append(self.symbols)
+        if not recovered:
+            controls.append(self.button("New", self.reset_form))
+            controls.append(self.button("Generate", self.generate_password))
+            self.symbols = Gtk.CheckButton(label="Symbols", active=True)
+            controls.append(self.symbols)
         controls.append(self.button("Show for 12s", self.show_secret))
-        controls.append(self.button("Save", self.save))
+        if not recovered:
+            controls.append(self.button("Save", self.save))
         root.append(controls)
         self.revealed = Gtk.Label(xalign=0, wrap=True, visible=False, selectable=False)
         root.append(self.revealed)
@@ -180,6 +227,15 @@ class Window(Gtk.ApplicationWindow):
             for field, value in ((self.title_field, e.title), (self.user_field, e.username),
                                  (self.url_field, e.url), (self.password, e.password)):
                 field.set_text(value or "")
+
+    def make_backup(self):
+        self.hide_secret()
+        try:
+            name = self.vault.backup()
+        except Exception:
+            self.banner.set_text("Couldn’t verify the backup. The primary vault was not changed.")
+            return
+        self.banner.set_text(f"Verified encrypted backup: {name}. Copy it to a separate drive.")
 
     def save(self):
         self.hide_secret()
