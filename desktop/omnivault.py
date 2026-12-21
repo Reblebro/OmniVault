@@ -9,6 +9,9 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, Gio, GLib
 from storage import NAME, Vault, generate
+from nordpass import InvalidImport
+
+IMPORT_SOURCE = "/import/nordpass.csv"
 
 
 IDLE_LIMIT_NS = 180_000_000_000
@@ -30,6 +33,7 @@ class Window(Gtk.ApplicationWindow):
         self.vault = None
         self.selection = None
         self.reveal_timer = None
+        self.import_preview = None
         self.last_input = boot_clock()
         self.sleep_mark = sleep_offset()
         self.connect("notify::is-active", lambda *_: self.hide_secret())
@@ -163,6 +167,13 @@ class Window(Gtk.ApplicationWindow):
             top.append(self.button("Make encrypted backup", self.make_backup))
         top.append(self.button("Lock", self.lock))
         root.append(top)
+        if not recovered and Path(IMPORT_SOURCE).is_file():
+            bar = Gtk.Box(spacing=8)
+            bar.append(self.button("Preview NordPass import", self.preview_nordpass))
+            self.import_button = self.button("Import listed passwords", self.import_nordpass)
+            self.import_button.set_sensitive(False)
+            bar.append(self.import_button)
+            root.append(bar)
         self.rows = Gtk.ListBox()
         self.rows.connect("row-selected", self.select_entry)
         scroll = Gtk.ScrolledWindow(vexpand=True, min_content_height=140)
@@ -249,6 +260,41 @@ class Window(Gtk.ApplicationWindow):
                                  (self.url_field, e.url), (self.password, e.password)):
                 field.set_text(value or "")
 
+    def preview_nordpass(self):
+        self.hide_secret()
+        self.import_preview = None
+        self.import_button.set_sensitive(False)
+        try:
+            report = self.vault.preview_import(IMPORT_SOURCE)
+        except InvalidImport as error:
+            self.banner.set_text(str(error))
+            return
+        self.import_preview = report
+        _, added, duplicates, conflicts, unsupported = report
+        self.banner.set_text(f"New: {added} · Already saved: {duplicates} · Conflicts left alone: "
+                             f"{conflicts} · Unsupported CSV rows: {unsupported}. "
+                             "Passkeys do not transfer via CSV.")
+        self.import_button.set_sensitive(bool(added))
+
+    def import_nordpass(self):
+        if self.import_preview is None:
+            return
+        previous, self.import_preview = self.import_preview, None
+        self.import_button.set_sensitive(False)
+        try:
+            count = self.vault.apply_import(IMPORT_SOURCE, previous)
+        except InvalidImport as error:
+            self.banner.set_text(str(error))
+            return
+        except Exception:
+            if self.vault.db is None:
+                self.lock()
+            self.banner.set_text("Couldn’t confirm the import. Reopen the vault and verify before retrying.")
+            return
+        self.reset_form()
+        self.refresh()
+        self.banner.set_text(f"Added {count} passwords. The CSV remains on disk; keep it private.")
+
     def make_backup(self):
         self.hide_secret()
         try:
@@ -275,6 +321,7 @@ class Window(Gtk.ApplicationWindow):
         self.banner.set_text("Saved to the encrypted local vault.")
 
     def close_vault(self, *_):
+        self.import_preview = None
         self.hide_secret()
         if hasattr(self, "password"):
             self.password.set_text("")
