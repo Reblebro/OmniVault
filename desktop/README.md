@@ -20,17 +20,20 @@ from the Voramnia preview and the iPhone import prototype.
 
 ## Preview setup on Pop!_OS
 
-Needs system Python with GTK 4 introspection and Python venv, Wayland, and
-bubblewrap. From this directory, using your normal user account:
+Needs system Python **3.12 on x86-64**, GTK 4 introspection, Python venv,
+Wayland, and bubblewrap. From this directory, using your normal user account:
 
 ```bash
-/usr/bin/python3 -m venv --system-site-packages .venv
-.venv/bin/python -m pip install -r requirements.txt
+bash setup.sh
 bash launch.sh --check
 bash launch.sh
 ```
 
-Only installation uses the network. The launcher refuses to start without
+Only installation uses the network. Setup uses the version-and-SHA-256 lock
+for 13 Python wheels, including transitive dependencies. It refuses source
+builds or hash mismatches, and does not update an existing environment.
+This pins what was tested; it is not a security audit or a guarantee
+against later edits to local files. System packages still come from the OS. The launcher refuses to start without
 the sandbox and rejects root. It drops Linux capabilities, prevents nested
 user namespaces, and mounts only the application modules, its Python
 environment, the read-only system runtime, the Wayland display socket, and
