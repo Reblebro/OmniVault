@@ -28,4 +28,20 @@ with tempfile.TemporaryDirectory() as t:
     assert w.password.get_text() == p
     w.lock()
     assert w.password.get_text() == ""
-    print("GTK create, generate, save, lock and reopen passed.")
+    w.master.set_text(text)
+    w.start(False)
+    w.make_backup()
+    assert w.banner.get_text().startswith("Verified encrypted backup:")
+    before = (Path(t) / "OmniVault.kdbx").read_bytes()
+    w.lock()
+    w.master.set_text(text)
+    w.restore()
+    assert w.banner.get_text().startswith("Restored separately.")
+    w.master.set_text(text)
+    w.start(False, True)
+    w.select_entry(None, w.rows.get_first_child())
+    assert w.password.get_text() == p
+    assert not w.password.get_editable()
+    w.lock()
+    assert (Path(t) / "OmniVault.kdbx").read_bytes() == before
+    print("GTK create, generate, save, lock, backup, and read-only recovery passed.")
