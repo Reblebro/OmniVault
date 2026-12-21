@@ -1,6 +1,7 @@
 import os, tempfile
 from pathlib import Path
 from gi.repository import Gio
+import omnivault
 from omnivault import Gtk, Window, IDLE_LIMIT_NS, SUSPEND_GAP_NS
 with tempfile.TemporaryDirectory() as t:
     os.environ["OMNIVAULT_DATA"] = t
@@ -54,4 +55,19 @@ with tempfile.TemporaryDirectory() as t:
     w.sleep_mark -= SUSPEND_GAP_NS
     w.check_idle()
     assert w.vault is None
-    print("GTK create, generate, save, backup, recovery, and idle/suspend lock passed.")
+    source = Path(t) / "nordpass-test.csv"
+    source.write_text("name,username,password,type\nLantern,sailor,fake-sample,password\n")
+    source.chmod(0o600)
+    omnivault.IMPORT_SOURCE = str(source)
+    w.master.set_text(text)
+    w.start(False)
+    w.preview_nordpass()
+    assert "New: 1" in w.banner.get_text()
+    w.import_nordpass()
+    assert "Added 1" in w.banner.get_text()
+    w.lock()
+    w.master.set_text(text)
+    w.start(False)
+    assert sorted(e.title for e in w.vault.entries()) == ["Lantern", "Workshop test"]
+    w.lock()
+    print("GTK local import, recovery, idle/suspend lock, and password workflow passed.")
