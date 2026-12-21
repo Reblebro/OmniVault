@@ -8,7 +8,8 @@ import time
 import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk, Gio, GLib
-from storage import NAME, Vault, generate
+from storage import NAME, RECOVERED, Vault, generate
+from pykeepass.exceptions import CredentialsError
 from nordpass import InvalidImport
 
 IMPORT_SOURCE = "/import/nordpass.csv"
@@ -83,34 +84,61 @@ class Window(Gtk.ApplicationWindow):
 
     def show_locked(self):
         root = self.page("Desktop Preview · Local password vault · Test entries only")
-        self.master = Gtk.PasswordEntry(placeholder_text="Master passphrase")
-        self.confirm = Gtk.PasswordEntry(placeholder_text="Repeat for a new vault")
-        root.append(self.master)
-        root.append(self.confirm)
-        controls = Gtk.Box(spacing=8)
-        controls.append(self.button("Unlock", lambda: self.start(False)))
-        controls.append(self.button("Open recovered copy", lambda: self.start(False, True)))
-        controls.append(self.button("Create vault", lambda: self.start(True)))
-        root.append(controls)
-        recovery = Gtk.Box(spacing=8)
+        self.backup_names = []
+        self.creating = False
+        self.has_recovered = False
+        status = ""
         try:
             probe = Vault(os.environ["OMNIVAULT_DATA"])
             try:
+                self.creating = not probe.exists()
                 self.backup_names = probe.backups()
+                try:
+                    self.has_recovered = (probe.path / RECOVERED).is_file()
+                except OSError:
+                    self.has_recovered = False
             finally:
                 probe.close()
+        except BlockingIOError:
+            status = "Another OmniVault window has the vault open. Close it before continuing."
         except (OSError, ValueError):
-            self.backup_names = []
+            status = "OmniVault can’t read its private folder. Nothing was changed."
+        root.append(Gtk.Label(label="Create your first vault" if self.creating else "Unlock your vault",
+                              xalign=0))
+        self.master = Gtk.PasswordEntry(placeholder_text="Master passphrase")
+        self.confirm = Gtk.PasswordEntry(placeholder_text="Repeat master passphrase")
+        root.append(self.master)
+        if self.creating:
+            root.append(self.confirm)
+            root.append(Gtk.Label(label="Use the same new passphrase twice (20–512 characters).",
+                                  xalign=0, wrap=True))
+        action = self.button("Create vault" if self.creating else "Unlock",
+                             lambda: self.start(self.creating))
+        action.add_css_class("suggested-action")
+        controls = Gtk.Box(spacing=8)
+        controls.append(action)
+        if self.has_recovered:
+            controls.append(self.button("Open recovered copy", lambda: self.start(False, True)))
+        root.append(controls)
         if self.backup_names:
+            recovery = Gtk.Box(spacing=8)
             self.backup_choice = Gtk.DropDown.new_from_strings(self.backup_names)
             recovery.append(self.backup_choice)
             recovery.append(self.button("Restore to a separate copy", self.restore))
-            root.append(Gtk.Label(label="Use the backup’s passphrase above. Restore never replaces the primary vault.",
+            root.append(Gtk.Label(label="Use the backup’s passphrase. Restore never replaces the primary.",
                                   xalign=0, wrap=True))
             root.append(recovery)
+        self.banner.set_text(status)
         root.append(self.banner)
-        self.master.connect("activate", lambda *_: self.start(False))
+        self.master.connect("activate", self.submit_master)
+        self.confirm.connect("activate", lambda *_: self.start(True))
         self.master.grab_focus()
+
+    def submit_master(self, *_):
+        if self.creating:
+            self.confirm.grab_focus()
+        else:
+            self.start(False)
 
     def restore(self):
         phrase = self.master.get_text()
@@ -132,24 +160,50 @@ class Window(Gtk.ApplicationWindow):
         except Exception:
             self.banner.set_text("Restore could not be confirmed. Check the passphrase or existing recovered copy.")
             return
+        self.show_locked()
         self.banner.set_text("Restored separately. Re-enter its passphrase and choose Open recovered copy.")
 
     def start(self, create, recovered=False):
         secret, repeat = self.master.get_text(), self.confirm.get_text()
+        if not secret:
+            self.banner.set_text("Enter the master passphrase first.")
+            self.master.grab_focus()
+            return
+        if create and not 20 <= len(secret) <= 512:
+            self.banner.set_text("Use a new master passphrase of 20–512 characters.")
+            self.master.grab_focus()
+            return
+        if create and secret != repeat:
+            self.banner.set_text("The two passphrases don’t match. Re-enter the second one.")
+            self.confirm.set_text("")
+            self.confirm.grab_focus()
+            return
         self.master.set_text("")
         self.confirm.set_text("")
-        if not secret or (create and (secret != repeat or not 20 <= len(secret) <= 512)):
-            self.banner.set_text("For a new vault, match two passphrases of at least 20 characters.")
-            return
         try:
             self.vault = Vault(os.environ["OMNIVAULT_DATA"], recovered=recovered)
             if create:
                 self.vault.create(secret)
             else:
                 self.vault.unlock(secret)
-        except Exception:
+        except Exception as error:
             self.close_vault()
-            self.banner.set_text("Couldn’t open the vault. Check your passphrase, files or another running copy.")
+            if isinstance(error, CredentialsError):
+                message = "That passphrase didn’t unlock this vault. Check Caps Lock and try again."
+            elif isinstance(error, BlockingIOError):
+                message = "Another OmniVault window has the vault open. Close it and retry."
+            elif isinstance(error, FileNotFoundError):
+                message = "No recovered copy exists yet." if recovered else "No vault exists yet. Use Create vault."
+            elif isinstance(error, FileExistsError):
+                message = "A vault already exists. Use Unlock; it was not overwritten."
+            elif isinstance(error, PermissionError):
+                message = "The vault folder or file isn’t accessible. Nothing was opened."
+            else:
+                message = "The vault operation could not be confirmed. No data was shown."
+            if isinstance(error, (FileNotFoundError, FileExistsError)):
+                self.show_locked()
+            self.banner.set_text(message)
+            self.master.grab_focus()
             return
         self.last_input = boot_clock()
         self.sleep_mark = sleep_offset()
