@@ -218,6 +218,25 @@ class Vault:
             raise
         return len(additions)
 
+    def change_passphrase(self, current, new, repeat):
+        if self.name != NAME or self.db is None:
+            raise PermissionError("Unlock the primary vault first.")
+        if new != repeat:
+            raise ValueError("The new passphrases don’t match.")
+        if not 20 <= len(new) <= 512:
+            raise ValueError("Use a new passphrase of 20–512 characters.")
+        if new == current:
+            raise ValueError("Choose a different new passphrase.")
+        self._assert_unchanged()
+        candidate = self._open(self.name, current)
+        try:
+            self.db = candidate
+            self.db.password = new
+            self._write(new)
+        finally:
+            # Failure may be after replacement. Reopen from disk either way.
+            self.lock()
+
     def backups(self):
         return sorted((name for name in os.listdir(self.dfd) if BACKUP_PATTERN.fullmatch(name)),
                       reverse=True)
