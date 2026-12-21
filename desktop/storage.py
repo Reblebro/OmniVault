@@ -12,6 +12,7 @@ import string
 import tempfile
 
 from pykeepass import PyKeePass, create_database
+from nordpass import InvalidImport, Row, plan, read_import
 
 NAME = "OmniVault.kdbx"
 RECOVERED = "OmniVault-Recovered.kdbx"
@@ -157,6 +158,46 @@ class Vault:
             # keep a mutated in-memory database after an uncertain disk outcome.
             self.lock()
             raise
+
+    def _import_plan(self, source):
+        if self.db is None or self.name != NAME:
+            raise RuntimeError("Unlock the primary vault to import passwords.")
+        token, rows, unsupported = read_import(source)
+        known = [Row(e.title or "", e.username or "", e.password or "", e.url or "",
+                     e.notes or "", "" if e.parentgroup.uuid == self.db.root_group.uuid else e.parentgroup.name)
+                 for e in self.db.entries]
+        additions, repeats, conflicts = plan(known, rows)
+        return token, additions, repeats, conflicts, unsupported
+
+    def preview_import(self, source):
+        token, additions, repeats, conflicts, unsupported = self._import_plan(source)
+        return token, len(additions), repeats, conflicts, unsupported
+
+    def apply_import(self, source, previous):
+        token, additions, repeats, conflicts, unsupported = self._import_plan(source)
+        current = (token, len(additions), repeats, conflicts, unsupported)
+        if current != previous:
+            raise InvalidImport("The file or vault changed. Preview the import again.")
+        if not additions:
+            return 0
+        # No editing existing rows. If anything fails after mutation, lock and
+        # force a fresh read from disk before a retry.
+        try:
+            root = self.db.root_group
+            groups = {g.name: g for g in root.subgroups}
+            for row in additions:
+                target = root
+                if row.folder:
+                    if row.folder not in groups:
+                        groups[row.folder] = self.db.add_group(root, row.folder)
+                    target = groups[row.folder]
+                self.db.add_entry(target, row.title, row.username, row.password,
+                                  url=row.url, notes=row.note, force_creation=True)
+            self._write(self.phrase)
+        except BaseException:
+            self.lock()
+            raise
+        return len(additions)
 
     def backups(self):
         return sorted((name for name in os.listdir(self.dfd) if BACKUP_PATTERN.fullmatch(name)),
