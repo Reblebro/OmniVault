@@ -11,7 +11,8 @@ from the Voramnia preview and the iPhone import prototype.
   randomness. Save changes only when you click Save.
 - Secrets are masked by default. Explicit reveal ends after 12 seconds or when
   the window loses focus. The app never prints passwords or copies them to
-  the clipboard. The vault locks after three minutes of no app input.
+  the clipboard. It locks after three minutes without app input or after
+  Linux reports a suspend gap of at least two seconds.
 - PyKeePass handles encrypted storage. Writes use a private temporary file,
   reopen verification, an atomic replacement, and file/directory sync. A
   per-vault lock prevents concurrent OmniVault desktop writers. Do not edit
@@ -30,9 +31,10 @@ bash launch.sh
 ```
 
 Only installation uses the network. The launcher refuses to start without
-the sandbox. It gives the app a private network namespace, a read-only
-application and system runtime, the Wayland display socket, and one writable
-private data directory. It does not expose the browser profile, clipboard
+the sandbox and rejects root. It drops Linux capabilities, prevents nested
+user namespaces, and mounts only the two application modules, its Python
+environment, the read-only system runtime, the Wayland display socket, and
+one writable private data directory. It does not mount your home directory. It does not expose the browser profile, clipboard
 tools, or session D-Bus. Use a trusted graphical session: the compositor and
 operating system can observe display/input. App masking cannot defeat a
 keylogger or screen recorder, and Python objects aren't independently wiped
