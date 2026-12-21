@@ -1,0 +1,231 @@
+"""OmniVault Desktop: a local GTK interface. Run with launch.sh."""
+import os
+from pathlib import Path
+import sys
+
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk, Gio, GLib
+from storage import Vault, generate
+
+
+class Window(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="OmniVault · Desktop Preview")
+        self.set_default_size(760, 600)
+        self.vault = None
+        self.selection = None
+        self.reveal_timer = None
+        self.last_input = GLib.get_monotonic_time()
+        self.connect("notify::is-active", lambda *_: self.hide_secret())
+        self.connect("close-request", self.close_vault)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self.touch)
+        self.add_controller(keys)
+        clicks = Gtk.GestureClick()
+        clicks.connect("pressed", self.touch)
+        self.add_controller(clicks)
+        GLib.timeout_add_seconds(5, self.check_idle)
+        self.show_locked()
+
+    def touch(self, *_):
+        self.last_input = GLib.get_monotonic_time()
+        return False
+
+    def check_idle(self):
+        if self.vault and self.vault.db is not None:
+            if GLib.get_monotonic_time() - self.last_input >= 180_000_000:
+                self.lock()
+        return True
+
+    @staticmethod
+    def button(text, action):
+        b = Gtk.Button(label=text)
+        b.connect("clicked", lambda *_: action())
+        return b
+
+    def page(self, summary):
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for m in ("top", "bottom", "start", "end"):
+            getattr(outer, f"set_margin_{m}")(20)
+        heading = Gtk.Label(label="OMNIVAULT", xalign=0)
+        heading.add_css_class("title-1")
+        outer.append(heading)
+        outer.append(Gtk.Label(label=summary, xalign=0, wrap=True))
+        self.banner = Gtk.Label(xalign=0, wrap=True)
+        self.set_child(outer)
+        return outer
+
+    def show_locked(self):
+        root = self.page("Desktop Preview · Local password vault · Test entries only")
+        self.master = Gtk.PasswordEntry(placeholder_text="Master passphrase")
+        self.confirm = Gtk.PasswordEntry(placeholder_text="Repeat for a new vault")
+        root.append(self.master)
+        root.append(self.confirm)
+        controls = Gtk.Box(spacing=8)
+        controls.append(self.button("Unlock", lambda: self.start(False)))
+        controls.append(self.button("Create vault", lambda: self.start(True)))
+        root.append(controls)
+        root.append(self.banner)
+        self.master.connect("activate", lambda *_: self.start(False))
+        self.master.grab_focus()
+
+    def start(self, create):
+        secret, repeat = self.master.get_text(), self.confirm.get_text()
+        self.master.set_text("")
+        self.confirm.set_text("")
+        if not secret or (create and (secret != repeat or not 20 <= len(secret) <= 512)):
+            self.banner.set_text("For a new vault, match two passphrases of at least 20 characters.")
+            return
+        try:
+            self.vault = Vault(os.environ["OMNIVAULT_DATA"])
+            if create:
+                self.vault.create(secret)
+            else:
+                self.vault.unlock(secret)
+        except Exception:
+            self.close_vault()
+            self.banner.set_text("Couldn’t open the vault. Check your passphrase, files or another running copy.")
+            return
+        self.touch()
+        self.show_open()
+
+    def show_open(self):
+        root = self.page("Unlocked · Locks after 3 minutes idle · No sync or updater")
+        top = Gtk.Box(spacing=8)
+        self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="Find a title, username or site")
+        self.search.connect("search-changed", lambda *_: self.refresh())
+        top.append(self.search)
+        top.append(self.button("Lock", self.lock))
+        root.append(top)
+        self.rows = Gtk.ListBox()
+        self.rows.connect("row-selected", self.select_entry)
+        scroll = Gtk.ScrolledWindow(vexpand=True, min_content_height=140)
+        scroll.set_child(self.rows)
+        root.append(scroll)
+        self.title_field = Gtk.Entry(placeholder_text="Title")
+        self.user_field = Gtk.Entry(placeholder_text="Username or email")
+        self.url_field = Gtk.Entry(placeholder_text="Website (optional)")
+        self.password = Gtk.PasswordEntry(placeholder_text="Password")
+        for field in (self.title_field, self.user_field, self.url_field, self.password):
+            root.append(field)
+        controls = Gtk.Box(spacing=8)
+        controls.append(self.button("New", self.reset_form))
+        controls.append(self.button("Generate", self.generate_password))
+        self.symbols = Gtk.CheckButton(label="Symbols", active=True)
+        controls.append(self.symbols)
+        controls.append(self.button("Show for 12s", self.show_secret))
+        controls.append(self.button("Save", self.save))
+        root.append(controls)
+        self.revealed = Gtk.Label(xalign=0, wrap=True, visible=False, selectable=False)
+        root.append(self.revealed)
+        root.append(self.banner)
+        self.refresh()
+
+    def show_secret(self):
+        self.hide_secret()
+        value = self.password.get_text()
+        if value and self.is_active():
+            self.revealed.set_text(value)
+            self.revealed.set_visible(True)
+            self.reveal_timer = GLib.timeout_add_seconds(12, self.expire_reveal)
+
+    def expire_reveal(self):
+        self.reveal_timer = None
+        self.hide_secret()
+        return False
+
+    def hide_secret(self):
+        if self.reveal_timer is not None:
+            GLib.source_remove(self.reveal_timer)
+            self.reveal_timer = None
+        if hasattr(self, "revealed"):
+            self.revealed.set_text("")
+            self.revealed.set_visible(False)
+
+    def generate_password(self):
+        self.hide_secret()
+        self.password.set_text(generate(symbols=self.symbols.get_active()))
+        self.banner.set_text("Generated 32 characters. Save to keep it.")
+
+    def reset_form(self):
+        self.hide_secret()
+        self.rows.unselect_all()
+        self.selection = None
+        for field in (self.title_field, self.user_field, self.url_field, self.password):
+            field.set_text("")
+
+    def refresh(self):
+        if self.vault is None:
+            return
+        while self.rows.get_first_child():
+            self.rows.remove(self.rows.get_first_child())
+        query = self.search.get_text().casefold()
+        for entry in sorted(self.vault.entries(), key=lambda e: (e.title or "").casefold()):
+            values = [entry.title or "", entry.username or "", entry.url or ""]
+            if query and not any(query in value.casefold() for value in values):
+                continue
+            row = Gtk.ListBoxRow()
+            row.entry = entry
+            row.set_child(Gtk.Label(label=values[0], xalign=0, margin_top=7, margin_bottom=7))
+            self.rows.append(row)
+        self.banner.set_text("Choose a login or add a new one.")
+
+    def select_entry(self, _, row):
+        self.hide_secret()
+        if row is not None:
+            e = row.entry
+            self.selection = e
+            for field, value in ((self.title_field, e.title), (self.user_field, e.username),
+                                 (self.url_field, e.url), (self.password, e.password)):
+                field.set_text(value or "")
+
+    def save(self):
+        self.hide_secret()
+        try:
+            self.vault.put(self.title_field.get_text(), self.user_field.get_text(),
+                           self.password.get_text(), self.url_field.get_text(), self.selection)
+        except Exception:
+            if self.vault.db is None:
+                self.lock()
+                self.banner.set_text("Save could not be confirmed. Unlock and verify before retrying.")
+            else:
+                self.banner.set_text("Couldn’t save. Check the fields.")
+            return
+        self.reset_form()
+        self.refresh()
+        self.banner.set_text("Saved to the encrypted local vault.")
+
+    def close_vault(self, *_):
+        self.hide_secret()
+        if hasattr(self, "password"):
+            self.password.set_text("")
+        if hasattr(self, "rows"):
+            while self.rows.get_first_child():
+                self.rows.remove(self.rows.get_first_child())
+        self.selection = None
+        if self.vault:
+            self.vault.close()
+            self.vault = None
+        return False
+
+    def lock(self):
+        self.close_vault()
+        self.show_locked()
+
+
+def main():
+    if os.environ.get("OMNIVAULT_DATA") != "/vault":
+        raise SystemExit("Run OmniVault with the included offline launcher.")
+    interfaces = [line.split(":")[0].strip()
+                  for line in Path("/proc/net/dev").read_text().splitlines()[2:]]
+    if any(interface != "lo" for interface in interfaces):
+        raise SystemExit("Off-device network interface detected. Vault not opened.")
+    app = Gtk.Application(application_id="org.omnivareth.OmniVault",
+                          flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app.connect("activate", lambda *_: Window(app).present())
+    return app.run([])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
