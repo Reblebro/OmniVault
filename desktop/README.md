@@ -60,6 +60,14 @@ recovered copy**. If a prior recovered file exists, move it outside the vault
 directory yourself before restoring another. No deletion, plaintext export, clipboard copy, or platform passkey provider
 in this preview.
 
+## Changing the vault passphrase
+
+Unlock the primary vault and choose **Change master passphrase**. Enter the
+current phrase and the new phrase twice, then choose **Change and lock**.
+The new phrase may contain spaces. Existing entries stay in the encrypted
+vault. Reopen it using the new phrase and make a fresh backup. Previously
+created backups still require their original phrase.
+
 ## Recovery notes
 
 Use **New**, type a title, then choose **Recovery note** to store multiline
