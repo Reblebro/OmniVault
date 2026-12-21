@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as t:
     assert w.vault is None
     w.master.set_text(text)
     w.start(False)
-    w.sleep_mark -= SUSPEND_GAP_NS
+    w.sleep_mark -= 2 * SUSPEND_GAP_NS
     w.check_idle()
     assert w.vault is None
     source = Path(t) / "nordpass-test.csv"
