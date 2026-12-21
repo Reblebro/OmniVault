@@ -1,5 +1,6 @@
 """OmniVault Desktop storage. Uses PyKeePass, not a local crypto implementation."""
 import contextlib
+import ctypes
 import fcntl
 import os
 from pathlib import Path
@@ -32,6 +33,18 @@ def _check(st, directory=False):
     shape = stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode) and st.st_nlink == 1
     if not shape or st.st_uid != os.getuid() or st.st_mode & 0o077:
         raise PermissionError("Vault paths must be private, user-owned and not linked.")
+
+
+def _create_without_replacement(directory, source, target):
+    # Linux renameat2 with RENAME_NOREPLACE. Never leave a second hard link
+    # if the process stops between publication and cleanup.
+    libc = ctypes.CDLL(None, use_errno=True)
+    fn = libc.renameat2
+    fn.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    fn.restype = ctypes.c_int
+    if fn(directory, os.fsencode(source), directory, os.fsencode(target), 1) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
 
 
 class Vault:
@@ -97,8 +110,7 @@ class Vault:
             self._open(name, phrase)
             if create:
                 # Atomic creation, never overwrite any entry at the destination.
-                os.link(name, NAME, src_dir_fd=self.dfd, dst_dir_fd=self.dfd)
-                os.unlink(name, dir_fd=self.dfd)
+                _create_without_replacement(self.dfd, name, NAME)
             else:
                 if not self.exists():
                     raise FileNotFoundError("Vault was moved.")
