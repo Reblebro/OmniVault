@@ -1,7 +1,7 @@
 import os, tempfile
 from pathlib import Path
 from gi.repository import Gio
-from omnivault import Gtk, Window
+from omnivault import Gtk, Window, IDLE_LIMIT_NS, SUSPEND_GAP_NS
 with tempfile.TemporaryDirectory() as t:
     os.environ["OMNIVAULT_DATA"] = t
     app = Gtk.Application(application_id="org.omnivareth.OmniVault.Check", flags=Gio.ApplicationFlags.NON_UNIQUE)
@@ -44,4 +44,14 @@ with tempfile.TemporaryDirectory() as t:
     assert not w.password.get_editable()
     w.lock()
     assert (Path(t) / "OmniVault.kdbx").read_bytes() == before
-    print("GTK create, generate, save, lock, backup, and read-only recovery passed.")
+    w.master.set_text(text)
+    w.start(False)
+    w.last_input -= IDLE_LIMIT_NS
+    w.touch()
+    assert w.vault is None
+    w.master.set_text(text)
+    w.start(False)
+    w.sleep_mark -= SUSPEND_GAP_NS
+    w.check_idle()
+    assert w.vault is None
+    print("GTK create, generate, save, backup, recovery, and idle/suspend lock passed.")
