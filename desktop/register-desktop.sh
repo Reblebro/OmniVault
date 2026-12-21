@@ -20,7 +20,7 @@ mkdir -p -- "$apps" "$icons"
 for f in "$apps/$id.desktop" "$icons/$id.svg"; do
   [[ ! -L "$f" ]] || { echo 'Existing launcher path is a symlink; nothing changed.' >&2; exit 1; }
 done
-pending=$(mktemp --tmpdir="$apps" .omnivault-desktop.XXXXXXXX)
+pending=$(mktemp --tmpdir="$apps" .omnivault-desktop.XXXXXXXX.desktop)
 pending_icon=$(mktemp --tmpdir="$icons" .omnivault-icon.XXXXXXXX)
 trap 'rm -f -- "$pending" "$pending_icon"' EXIT
 cat > "$pending" <<DESKTOP
@@ -34,7 +34,7 @@ Icon=$icons/$id.svg
 Terminal=false
 StartupNotify=true
 StartupWMClass=$id
-Categories=Utility;Security;
+Categories=Utility;
 Keywords=OmniVault;Passwords;Offline;Vault;
 DESKTOP
 if command -v desktop-file-validate >/dev/null; then
