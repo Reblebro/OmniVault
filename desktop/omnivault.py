@@ -7,7 +7,7 @@ import time
 
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk, Gio, GLib
+from gi.repository import Gtk, Gio, GLib, Gdk
 from storage import NAME, RECOVERED, Vault, generate
 from pykeepass.exceptions import CredentialsError
 from nordpass import InvalidImport
@@ -17,6 +17,41 @@ IMPORT_SOURCE = "/import/nordpass.csv"
 
 IDLE_LIMIT_NS = 180_000_000_000
 SUSPEND_GAP_NS = 2_000_000_000
+
+THEME = b"""
+window.vault-window { background: #10121d; color: #f0effa; font-family: Sans; font-size: 14px; }
+window.vault-window headerbar { background: #171929; color: #f0effa; }
+.brand { font-size: 25px; font-weight: bold; color: #f3f0ff; }
+.brand-mark { background: #202741; color: #86e3df; padding: 5px 9px; border-radius: 9px; font-size: 19px; }
+.vault-badge { background: #202c3a; color: #9ce9dc; border-radius: 16px; padding: 5px 10px; font-size: 11px; font-weight: bold; }
+.vault-subtitle, .vault-empty, .vault-status { color: #bac1d8; }
+.panel { background: #191c2d; border: 1px solid #313653; border-radius: 16px; padding: 16px; }
+.panel-title { color: #eeeaff; font-size: 17px; font-weight: bold; }
+.field-label { color: #cdd1e7; font-size: 12px; font-weight: bold; }
+.vault-window button { background: #282d46; color: #f3f0ff; border: 1px solid #3a4261; border-radius: 9px; box-shadow: none; padding: 6px 11px; }
+.vault-window button:hover { background: #373953; border-color: #9281c4; }
+.vault-window button:disabled { color: #929ab1; background: #1e2336; }
+.vault-window button.suggested-action { background: #d3c0ff; color: #1b1430; border-color: #d3c0ff; font-weight: bold; }
+.vault-window button.suggested-action:hover { background: #e3d7ff; color: #1b1430; }
+.vault-window entry, .vault-window textview text { background: #111522; color: #f3f3fa; border-radius: 8px; caret-color: #ded2ff; }
+.vault-window entry { border: 1px solid #434965; padding: 5px 10px; }
+.vault-window entry:focus-within { border-color: #d3c0ff; }
+.vault-window entry placeholder { color: #a9b2cf; }
+.vault-window list { background: transparent; color: #eeeaff; }
+.vault-window row { border-radius: 8px; padding: 2px 9px; }
+.vault-window row:selected { background: #3c315a; color: #ffffff; }
+.vault-window row:hover { background: #323751; }
+.vault-status { background: #181b2c; border-radius: 8px; padding: 7px 10px; }
+"""
+
+def style_display():
+    display = Gdk.Display.get_default()
+    if display is not None:
+        provider = Gtk.CssProvider()
+        provider.load_from_data(THEME)
+        Gtk.StyleContext.add_provider_for_display(display, provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
 
 
 def boot_clock():
@@ -30,7 +65,8 @@ def sleep_offset():
 class Window(Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="OmniVault · Desktop Preview")
-        self.set_default_size(760, 600)
+        self.add_css_class("vault-window")
+        self.set_default_size(900, 660)
         self.vault = None
         self.selection = None
         self.reveal_timer = None
@@ -74,16 +110,31 @@ class Window(Gtk.ApplicationWindow):
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         for m in ("top", "bottom", "start", "end"):
             getattr(outer, f"set_margin_{m}")(20)
-        heading = Gtk.Label(label="OMNIVAULT", xalign=0)
-        heading.add_css_class("title-1")
-        outer.append(heading)
-        outer.append(Gtk.Label(label=summary, xalign=0, wrap=True))
+        header = Gtk.Box(spacing=10)
+        mark = Gtk.Label(label="⊡")
+        mark.add_css_class("brand-mark")
+        header.append(mark)
+        heading = Gtk.Label(label="OmniVault", xalign=0, hexpand=True)
+        heading.add_css_class("brand")
+        header.append(heading)
+        badge = Gtk.Label(label="OFFLINE  ·  PREVIEW")
+        badge.add_css_class("vault-badge")
+        header.append(badge)
+        outer.append(header)
+        subtitle = Gtk.Label(label=summary, xalign=0, wrap=True)
+        subtitle.add_css_class("vault-subtitle")
+        outer.append(subtitle)
         self.banner = Gtk.Label(xalign=0, wrap=True)
+        self.banner.add_css_class("vault-status")
         self.set_child(outer)
         return outer
 
     def show_locked(self):
-        root = self.page("Desktop Preview · Local password vault · Test entries only")
+        root = self.page("Local password vault. Use disposable entries in this preview.")
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        main.add_css_class("panel")
+        root.append(main)
+        root = main
         self.backup_names = []
         self.creating = False
         self.has_recovered = False
@@ -103,14 +154,15 @@ class Window(Gtk.ApplicationWindow):
             status = "Another OmniVault window has the vault open. Close it before continuing."
         except (OSError, ValueError):
             status = "OmniVault can’t read its private folder. Nothing was changed."
-        root.append(Gtk.Label(label="Create your first vault" if self.creating else "Unlock your vault",
-                              xalign=0))
+        prompt = Gtk.Label(label="Create your first vault" if self.creating else "Unlock your vault", xalign=0)
+        prompt.add_css_class("panel-title")
+        root.append(prompt)
         self.master = Gtk.PasswordEntry(placeholder_text="Master passphrase")
         self.confirm = Gtk.PasswordEntry(placeholder_text="Repeat master passphrase")
         root.append(self.master)
         if self.creating:
             root.append(self.confirm)
-            root.append(Gtk.Label(label="Use the same new passphrase twice (20–512 characters).",
+            root.append(Gtk.Label(label="Use the same new passphrase twice. Words and spaces count (20–512 characters).",
                                   xalign=0, wrap=True))
         action = self.button("Create vault" if self.creating else "Unlock",
                              lambda: self.start(self.creating))
@@ -216,7 +268,9 @@ class Window(Gtk.ApplicationWindow):
         top = Gtk.Box(spacing=8)
         self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="Find a title, username or site")
         self.search.connect("search-changed", lambda *_: self.refresh())
-        top.append(self.search)
+        actions_info = Gtk.Label(label="Vault is local and never syncs.", xalign=0, hexpand=True)
+        actions_info.add_css_class("vault-subtitle")
+        top.append(actions_info)
         if not recovered:
             top.append(self.button("Make encrypted backup", self.make_backup))
         top.append(self.button("Lock", self.lock))
@@ -228,19 +282,42 @@ class Window(Gtk.ApplicationWindow):
             self.import_button.set_sensitive(False)
             bar.append(self.import_button)
             root.append(bar)
+        columns = Gtk.Box(spacing=12, vexpand=True)
+        root.append(columns)
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, width_request=218)
+        sidebar.add_css_class("panel")
+        columns.append(sidebar)
+        label = Gtk.Label(label="Entries", xalign=0)
+        label.add_css_class("panel-title")
+        sidebar.append(label)
+        sidebar.append(self.search)
         self.rows = Gtk.ListBox()
         self.rows.connect("row-selected", self.select_entry)
+        empty = Gtk.Label(label="No matching entries", wrap=True)
+        empty.add_css_class("vault-empty")
+        self.rows.set_placeholder(empty)
         scroll = Gtk.ScrolledWindow(vexpand=True, min_content_height=140)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_child(self.rows)
-        root.append(scroll)
+        sidebar.append(scroll)
+        editor = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, hexpand=True)
+        editor.add_css_class("panel")
+        columns.append(editor)
+        caption = Gtk.Label(label="Entry details", xalign=0)
+        caption.add_css_class("panel-title")
+        editor.append(caption)
         self.title_field = Gtk.Entry(placeholder_text="Title")
         self.user_field = Gtk.Entry(placeholder_text="Username or email")
         self.url_field = Gtk.Entry(placeholder_text="Website (optional)")
         self.password = Gtk.PasswordEntry(placeholder_text="Password")
-        for field in (self.title_field, self.user_field, self.url_field, self.password):
+        for label, field in (("Title", self.title_field), ("Username or email", self.user_field),
+                             ("Website", self.url_field), ("Password", self.password)):
             if recovered:
                 field.set_editable(False)
-            root.append(field)
+            hint = Gtk.Label(label=label, xalign=0)
+            hint.add_css_class("field-label")
+            editor.append(hint)
+            editor.append(field)
         controls = Gtk.Box(spacing=8)
         if not recovered:
             controls.append(self.button("New", self.reset_form))
@@ -249,9 +326,12 @@ class Window(Gtk.ApplicationWindow):
             controls.append(self.symbols)
         controls.append(self.button("Show for 12s", self.show_secret))
         controls.append(self.button("Recovery note", self.toggle_notes))
+        editor.append(controls)
         if not recovered:
-            controls.append(self.button("Save", self.save))
-        root.append(controls)
+            save = self.button("Save entry", self.save)
+            save.add_css_class("suggested-action")
+            save.set_halign(Gtk.Align.END)
+            editor.append(save)
         self.notes_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, visible=False)
         self.notes_panel.append(Gtk.Label(label="Private note / recovery codes. Save before switching windows.", xalign=0, wrap=True))
         self.notes_view = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, editable=not recovered)
@@ -259,9 +339,9 @@ class Window(Gtk.ApplicationWindow):
         notes_scroll = Gtk.ScrolledWindow(min_content_height=95)
         notes_scroll.set_child(self.notes_view)
         self.notes_panel.append(notes_scroll)
-        root.append(self.notes_panel)
+        editor.append(self.notes_panel)
         self.revealed = Gtk.Label(xalign=0, wrap=True, visible=False, selectable=False)
-        root.append(self.revealed)
+        editor.append(self.revealed)
         root.append(self.banner)
         self.refresh()
 
@@ -445,7 +525,10 @@ def main():
     GLib.set_application_name("OmniVault")
     app = Gtk.Application(application_id="org.omnivareth.OmniVault",
                           flags=Gio.ApplicationFlags.NON_UNIQUE)
-    app.connect("activate", lambda *_: Window(app).present())
+    def activate(*_):
+        style_display()
+        Window(app).present()
+    app.connect("activate", activate)
     return app.run([])
 
 
