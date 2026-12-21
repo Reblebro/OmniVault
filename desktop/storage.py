@@ -135,22 +135,25 @@ class Vault:
     def entries(self):
         return list(self.db.entries) if self.db is not None else []
 
-    def put(self, title, username, password, url="", entry=None):
+    def put(self, title, username, password, url="", entry=None, notes=None):
         if self.name != NAME:
             raise PermissionError("Recovered vaults are read-only in this preview.")
         if self.db is None:
             raise RuntimeError("Vault is locked.")
-        if (not title.strip() or not password or
+        saved_note = ((entry.notes or "") if entry is not None else "") if notes is None else notes
+        if (not title.strip() or not (password or saved_note.strip()) or
             any(len(x) > lim for x, lim in ((title, 256), (username, 1024),
-                                            (password, 4096), (url, 2048)))):
-            raise ValueError("Enter a title and password within the field limits.")
+                                            (password, 4096), (url, 2048), (saved_note, 16384)))):
+            raise ValueError("Enter a title and either a password or a recovery note.")
         if entry is None:
             self.db.add_entry(self.db.root_group, title, username, password, url=url,
-                              force_creation=True)
+                              notes=saved_note, force_creation=True)
         else:
             if entry not in self.db.entries:
                 raise ValueError("Select an entry from this vault.")
             entry.title, entry.username, entry.password, entry.url = title, username, password, url
+            if notes is not None:
+                entry.notes = saved_note
         try:
             self._write(self.phrase)
         except BaseException:
