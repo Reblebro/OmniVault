@@ -70,6 +70,7 @@ class Window(Gtk.ApplicationWindow):
         self.vault = None
         self.selection = None
         self.reveal_timer = None
+        self.rekey_dialog = None
         self.import_preview = None
         self.last_input = boot_clock()
         self.sleep_mark = sleep_offset()
@@ -273,6 +274,7 @@ class Window(Gtk.ApplicationWindow):
         top.append(actions_info)
         if not recovered:
             top.append(self.button("Make encrypted backup", self.make_backup))
+            top.append(self.button("Change master passphrase", self.show_rekey))
         top.append(self.button("Lock", self.lock))
         root.append(top)
         if not recovered and Path(IMPORT_SOURCE).is_file():
@@ -463,6 +465,81 @@ class Window(Gtk.ApplicationWindow):
         self.refresh()
         self.banner.set_text(f"Added {count} passwords. The CSV remains on disk; keep it private.")
 
+    def show_rekey(self):
+        if self.vault is None or self.vault.db is None or self.vault.name != NAME:
+            return
+        if self.rekey_dialog is not None:
+            self.rekey_dialog.present()
+            return
+        self.hide_secret()
+        dialog = Gtk.Window(title="Change master passphrase", transient_for=self, modal=True,
+                            destroy_with_parent=True, default_width=480)
+        dialog.add_css_class("vault-window")
+        self.rekey_dialog = dialog
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        panel.add_css_class("panel")
+        dialog.set_child(panel)
+        panel.append(Gtk.Label(label="Old backups keep their old phrase. Make a fresh backup after changing it.",
+                               xalign=0, wrap=True))
+        fields = tuple(Gtk.PasswordEntry(placeholder_text=hint) for hint in
+                       ("Current master passphrase", "New master passphrase", "Repeat new passphrase"))
+        for field in fields:
+            panel.append(field)
+        status = Gtk.Label(xalign=0, wrap=True)
+        panel.append(status)
+
+        def clean(*_):
+            for field in fields:
+                field.set_text("")
+            if self.rekey_dialog is dialog:
+                self.rekey_dialog = None
+            self.rekey_fields = None
+            self.rekey_apply = None
+            return False
+
+        def change():
+            if self.vault is None or self.vault.db is None:
+                dialog.close()
+                return
+            current, new, repeat = (field.get_text() for field in fields)
+            if not current:
+                status.set_text("Enter your current master passphrase.")
+                return
+            try:
+                self.vault.change_passphrase(current, new, repeat)
+            except CredentialsError:
+                fields[0].set_text("")
+                status.set_text("The current passphrase didn’t unlock this vault.")
+                return
+            except ValueError as error:
+                if self.vault.db is not None:
+                    status.set_text(str(error))
+                    return
+                dialog.close()
+                self.lock()
+                self.banner.set_text("Change not confirmed. Try unlocking before trying again.")
+                return
+            except Exception:
+                dialog.close()
+                self.lock()
+                self.banner.set_text("Change not confirmed. Try unlocking before trying again.")
+                return
+            dialog.close()
+            self.lock()
+            self.banner.set_text("Passphrase changed. Unlock with the new phrase and make a fresh backup.")
+
+        actions = Gtk.Box(spacing=8)
+        button = self.button("Change and lock", change)
+        button.add_css_class("suggested-action")
+        actions.append(self.button("Cancel", dialog.close))
+        actions.append(button)
+        panel.append(actions)
+        dialog.connect("close-request", clean)
+        self.rekey_fields = fields
+        self.rekey_apply = button
+        dialog.present()
+        fields[0].grab_focus()
+
     def make_backup(self):
         self.hide_secret()
         try:
@@ -492,6 +569,8 @@ class Window(Gtk.ApplicationWindow):
         self.banner.set_text("Saved to the encrypted local vault.")
 
     def close_vault(self, *_):
+        if self.rekey_dialog is not None:
+            self.rekey_dialog.close()
         self.import_preview = None
         self.hide_secret()
         self.hide_notes()
