@@ -25,7 +25,7 @@ for name in omnivault.py storage.py; do
   [[ -f "$here/$name" && ! -L "$here/$name" ]] ||
     { echo "Missing OmniVault runtime file: $name" >&2; exit 1; }
 done
-args=(--unshare-all --disable-userns --cap-drop ALL --die-with-parent --new-session --clearenv
+args=(--unshare-all --unshare-user --disable-userns --cap-drop ALL --die-with-parent --new-session --clearenv
   --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64
   --proc /proc --dev /dev --tmpfs /tmp --dir /runtime
   --dir /app --ro-bind "$here/.venv" /app/.venv
