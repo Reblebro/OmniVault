@@ -15,8 +15,10 @@ from the Voramnia preview and the iPhone import prototype.
   Linux reports a suspend gap of at least two seconds.
 - PyKeePass handles encrypted storage. Writes use a private temporary file,
   reopen verification, an atomic replacement, and file/directory sync. A
-  per-vault lock prevents concurrent OmniVault desktop writers. Do not edit
-  the same file in another program while OmniVault is open.
+  per-vault lock prevents concurrent OmniVault desktop writers. Changes made
+  by another program after unlock cause a stale write to stop; this is not
+  a lock for other applications. Do not edit the file in another program
+  while OmniVault is open.
 
 ## Preview setup on Pop!_OS
 
@@ -96,7 +98,7 @@ count means an entire source vault was migrated.
 After verifying recovery and entries with disposable data, remove any
 staging CSV you no longer need. The app never deletes the CSV for you.
 
-Development check: `.venv/bin/python -B -m unittest -v`.
+Development check: `.venv/bin/python -B -m unittest -v`. The crash drill kills a temporary Linux writer before and after atomic publication and checks that a complete encrypted vault remains. This is a process-kill test, not a power-loss or drive-failure test.
 Release gates: independent code and dependency review, Wayland launch and
 real input/lock verification on the target, interrupted writes, and tested
 recovery from an encrypted copy. Do not make this the only copy of important
