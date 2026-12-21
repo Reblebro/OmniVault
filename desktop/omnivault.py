@@ -36,7 +36,7 @@ class Window(Gtk.ApplicationWindow):
         self.import_preview = None
         self.last_input = boot_clock()
         self.sleep_mark = sleep_offset()
-        self.connect("notify::is-active", lambda *_: self.hide_secret())
+        self.connect("notify::is-active", self.focus_changed)
         self.connect("close-request", self.close_vault)
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self.touch)
@@ -194,13 +194,45 @@ class Window(Gtk.ApplicationWindow):
             self.symbols = Gtk.CheckButton(label="Symbols", active=True)
             controls.append(self.symbols)
         controls.append(self.button("Show for 12s", self.show_secret))
+        controls.append(self.button("Recovery note", self.toggle_notes))
         if not recovered:
             controls.append(self.button("Save", self.save))
         root.append(controls)
+        self.notes_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, visible=False)
+        self.notes_panel.append(Gtk.Label(label="Private note / recovery codes. Save before switching windows.", xalign=0, wrap=True))
+        self.notes_view = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, editable=not recovered)
+        self.notes_buffer = self.notes_view.get_buffer()
+        notes_scroll = Gtk.ScrolledWindow(min_content_height=95)
+        notes_scroll.set_child(self.notes_view)
+        self.notes_panel.append(notes_scroll)
+        root.append(self.notes_panel)
         self.revealed = Gtk.Label(xalign=0, wrap=True, visible=False, selectable=False)
         root.append(self.revealed)
         root.append(self.banner)
         self.refresh()
+
+    def focus_changed(self, *_):
+        self.hide_secret()
+        if not self.is_active() and hasattr(self, "notes_panel") and self.notes_panel.get_visible():
+            self.hide_notes()
+            if self.vault:
+                self.banner.set_text("Recovery note hidden. Unsaved changes to the note were cleared.")
+
+    def toggle_notes(self):
+        self.hide_secret()
+        if self.notes_panel.get_visible():
+            self.hide_notes()
+            self.banner.set_text("Recovery note hidden. Unsaved changes to the note were cleared.")
+            return
+        saved = (self.selection.notes or "") if self.selection is not None else ""
+        self.notes_buffer.set_text(saved)
+        self.notes_panel.set_visible(True)
+        self.notes_view.grab_focus()
+
+    def hide_notes(self):
+        if hasattr(self, "notes_panel"):
+            self.notes_buffer.set_text("")
+            self.notes_panel.set_visible(False)
 
     def show_secret(self):
         self.hide_secret()
@@ -230,6 +262,7 @@ class Window(Gtk.ApplicationWindow):
 
     def reset_form(self):
         self.hide_secret()
+        self.hide_notes()
         self.rows.unselect_all()
         self.selection = None
         for field in (self.title_field, self.user_field, self.url_field, self.password):
@@ -253,6 +286,7 @@ class Window(Gtk.ApplicationWindow):
 
     def select_entry(self, _, row):
         self.hide_secret()
+        self.hide_notes()
         if row is not None:
             e = row.entry
             self.selection = e
@@ -306,9 +340,12 @@ class Window(Gtk.ApplicationWindow):
 
     def save(self):
         self.hide_secret()
+        note = None
+        if self.notes_panel.get_visible():
+            note = self.notes_buffer.get_text(*self.notes_buffer.get_bounds(), False)
         try:
             self.vault.put(self.title_field.get_text(), self.user_field.get_text(),
-                           self.password.get_text(), self.url_field.get_text(), self.selection)
+                           self.password.get_text(), self.url_field.get_text(), self.selection, notes=note)
         except Exception:
             if self.vault.db is None:
                 self.lock()
@@ -323,6 +360,7 @@ class Window(Gtk.ApplicationWindow):
     def close_vault(self, *_):
         self.import_preview = None
         self.hide_secret()
+        self.hide_notes()
         if hasattr(self, "password"):
             self.password.set_text("")
         if hasattr(self, "rows"):
